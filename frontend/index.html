@@ -3,18 +3,153 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WorkSafeBC Mileage Validator</title>
+
+    <title>WorkSafeBC Mileage Claim Validator</title>
 </head>
+
 <body>
 
-    <h1>WorkSafeBC Mileage Validator</h1>
+    <header>
+        <h1>WorkSafeBC Mileage Claim Validator</h1>
+    </header>
 
-    <p>
-        Proof-of-concept tool for validating mileage claims
-        before submission.
-    </p>
 
-    <h2>Mileage Claim</h2>
+    <main>
 
+        <section>
+            <h2>Mileage Claim</h2>
+
+            <form>
+
+                <fieldset>
+                    <legend>Trip Information</legend>
+
+                    <p>
+                        <label for="date">Travel Date:</label><br>
+                        <input
+                            type="date"
+                            id="date"
+                            name="date"
+                            required
+                        >
+                    </p>
+
+                    <p>
+                        <label for="origin">Origin:</label><br>
+                        <input
+                            type="text"
+                            id="origin"
+                            name="origin"
+                            placeholder="Enter starting location"
+                            required
+                        >
+                    </p>
+
+                    <p>
+                        <label for="destination">Destination:</label><br>
+                        <input
+                            type="text"
+                            id="destination"
+                            name="destination"
+                            placeholder="Enter destination"
+                            required
+                        >
+                    </p>
+
+                    <p>
+                        <label for="purpose">Business Purpose:</label><br>
+                        <input
+                            type="text"
+                            id="purpose"
+                            name="purpose"
+                            placeholder="Example: Business meeting"
+                            required
+                        >
+                    </p>
+
+                </fieldset>
+
+
+                <fieldset>
+                    <legend>Mileage</legend>
+
+                    <p>
+                        <label for="distance">
+                            Claimed Distance (km):
+                        </label><br>
+
+                        <input
+                            type="number"
+                            id="distance"
+                            name="distance"
+                            min="0"
+                            step="0.1"
+                            placeholder="Enter distance"
+                            required
+                        >
+                    </p>
+
+                    <p>
+                        <label for="trip-type">Trip Type:</label><br>
+
+                        <select id="trip-type" name="trip-type" required>
+                            <option value="">
+                                Select trip type
+                            </option>
+
+                            <option value="one-way">
+                                One Way
+                            </option>
+
+                            <option value="round-trip">
+                                Round Trip
+                            </option>
+                        </select>
+                    </p>
+
+                </fieldset>
+
+
+                <fieldset>
+                    <legend>Work Location</legend>
+
+                    <p>
+                        <label for="work-location">
+                            Assigned Work Location:
+                        </label><br>
+
+                        <input
+                            type="text"
+                            id="work-location"
+                            name="work-location"
+                            placeholder="Enter assigned work location"
+                        >
+                    </p>
+
+                </fieldset>
+
+
+                <section>
+                    <h2>Validate Claim</h2>
+
+                    <p>
+                        Your claim will be checked for missing information,
+                        policy requirements, and distance issues.
+                    </p>
+
+                    <button type="submit">
+                        Validate Mileage Claim
+                    </button>
+                </section>
+
+            </form>
+        </section>
+
+
+        <section>
+            <h2>Validation Results</h2>
+        </section>
+
+    </main>
 </body>
 </html>
