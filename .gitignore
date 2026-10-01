@@ -31,7 +31,7 @@ build/
 # Test / coverage
 coverage/
 
-# Local databases
+# Local MySQL databases
 *.db
 *.sqlite
 *.sqlite3
@@ -40,7 +40,7 @@ coverage/
 *.pem
 *.key
 
-# Temporary files
+# Temp files
 *.tmp
 *.temp
 
