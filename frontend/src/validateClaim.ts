@@ -1,0 +1,195 @@
+// Pure validation logic: claim in, list of issues out.
+// No React or DOM code here, so it is easy to test and to reuse on a backend.
+
+import { officeById } from "./offices";
+
+export type LocationType =
+  | ""
+  | "home"
+  | "assigned-office"
+  | "non-assigned-office"
+  | "non-worksafebc"
+  | "terminal";
+
+export const LOCATION_TYPES: { value: Exclude<LocationType, "">; label: string }[] = [
+  { value: "home", label: "Home" },
+  { value: "assigned-office", label: "Assigned WorkSafeBC office" },
+  { value: "non-assigned-office", label: "Non-assigned WorkSafeBC office" },
+  { value: "non-worksafebc", label: "Non-WorkSafeBC location" },
+  { value: "terminal", label: "Travel terminal" },
+];
+
+// One stop on the trip, in order. Origin is where the trip starts.
+// - home / assigned-office: the address comes from the employee's earlier answers
+// - non-assigned-office: `location` holds the id of the chosen WorkSafeBC office
+// - non-worksafebc / terminal: `location` holds free text
+export interface RoutePoint {
+  type: LocationType;
+  location: string;
+}
+
+export interface ClaimFormValues {
+  name: string;
+  homeAddress: string;
+  assignedOffice: string;
+  date: string;
+  purpose: string;
+  route: RoutePoint[];
+  claimedDistance: string;
+}
+
+// Where an issue belongs: a top-level field, a field on one stop
+// (for example "route.1.location"), or the route as a whole.
+export type IssueField =
+  | Exclude<keyof ClaimFormValues, "route">
+  | "route"
+  | `route.${number}.${keyof RoutePoint}`;
+
+// "error"   = must be fixed before submitting
+// "warning" = flagged for review, not blocked
+export interface Issue {
+  level: "error" | "warning";
+  field: IssueField;
+  message: string;
+  where?: string; // for example "Origin" or "Origin to Stop 1", shown in the results list
+}
+
+export const MAX_STOPS = 8; // # of stops after origin
+
+// "Origin", "Stop 1", ...
+export function pointLabel(index: number): string {
+  return index === 0 ? "Origin" : `Stop ${index}`;
+}
+
+// The address a route point stands for ("" if it isn't filled in yet)
+export function resolveLocation(
+  point: RoutePoint,
+  claim: Pick<ClaimFormValues, "homeAddress" | "assignedOffice">
+): string {
+  switch (point.type) {
+    case "home":
+      return claim.homeAddress.trim();
+    case "assigned-office":
+      return officeById(claim.assignedOffice)?.address ?? "";
+    case "non-assigned-office":
+      return officeById(point.location)?.address ?? "";
+    case "non-worksafebc":
+    case "terminal":
+      return point.location.trim();
+    default:
+      return "";
+  }
+}
+
+export function validateClaim(claim: ClaimFormValues): Issue[] {
+  const issues: Issue[] = [];
+  const add = (
+    level: Issue["level"],
+    field: IssueField,
+    message: string,
+    where?: string
+  ) => issues.push({ level, field, message, where });
+
+
+  const name = claim.name.trim();
+  const homeAddress = claim.homeAddress.trim();
+  const assignedOffice = claim.assignedOffice.trim();
+  const purpose = claim.purpose.trim();
+  const points = claim.route ?? [];
+  const claimed = parseFloat(claim.claimedDistance);
+
+  // --------------------------------------------------------------
+  // Warning / Error Messages
+  // --------------------------------------------------------------
+  
+  // Employee information
+  if (!name) {
+    add("warning", "name", "Please enter your name.");
+  }
+
+  // Home address (needed for commute rules and for "Home" route points)
+  if (!homeAddress) {
+    add("warning", "homeAddress", "Please add your home address so commute rules can be applied.");
+  }
+
+  // Assigned WorkSafeBC office (needed for commute rules and for "Assigned office" route points)
+  if (!assignedOffice) {
+    add("warning", "assignedOffice", "Please select your assigned WorkSafeBC office so commute rules can be applied.");
+  }
+
+  // Trip date
+  if (!claim.date) {
+    add("error", "date", "Please select the travel date.");
+  } else if (new Date(claim.date + "T00:00") > new Date()) {
+    add("error", "date", "The travel date can't be in the future.");
+  }
+
+  // Purpose
+  if (!purpose) add("error", "purpose", "Please enter the business purpose of the trip.");
+
+  // Route: an ordered list of stops
+  if (points.length < 2) {
+    add("error", "route", "A trip needs at least two stops: where it starts and where it goes.");
+  }
+
+  if (Number.isNaN(claimed) || claimed <= 0) {
+    add("error", "claimedDistance", "Please enter your claimed trip distance, must be greater than 0 km.");
+  } else if (claimed > 850) {
+    add("warning", "claimedDistance", "This distance is over 850 km. Claims this long may need additional approval.");
+  }
+  
+
+  points.forEach((point, i) => {
+    const label = pointLabel(i);
+
+    if (!point.type) {
+      add("error", `route.${i}.type`, "Please select the location type.", label);
+      return;
+    }
+
+    if (point.type === "home" && !homeAddress) {
+      add("error", `route.${i}.type`, "Please enter your home address first.", label);
+    }
+
+    if (point.type === "assigned-office" && !assignedOffice) {
+      add("error", `route.${i}.type`, "Please select your assigned WorkSafeBC office above first.", label);
+    }
+
+    if (point.type === "non-assigned-office") {
+      if (!point.location) {
+        add("error", `route.${i}.location`, "Please select a WorkSafeBC office.", label);
+      } else if (point.location === assignedOffice) {
+        add(
+          "error",
+          `route.${i}.location`,
+          "This is your assigned office. Choose \"Assigned WorkSafeBC office\" as the location type instead.",
+          label
+        );
+      }
+    }
+
+    if (point.type === "non-worksafebc" && !point.location.trim()) {
+      add("error", `route.${i}.location`, "Please enter the address or location name.", label);
+    }
+
+    if (point.type === "terminal" && !point.location.trim()) {
+      add("error", `route.${i}.location`, "Please enter the terminal name.", label);
+    }
+
+    // Two neighbouring stops can't be the same location
+    if (i > 0) {
+      const here = resolveLocation(point, claim).toLowerCase();
+      const before = resolveLocation(points[i - 1], claim).toLowerCase();
+      if (here && before && here === before) {
+        add(
+          "error",
+          `route.${i}.type`,
+          "These two are the same location. Please check both entries.",
+          `${pointLabel(i - 1)} to ${label}`
+        );
+      }
+    }
+  });
+
+  return issues;
+}

@@ -59,6 +59,14 @@ Potential technologies include:
 
 The final technology choices will be based on project requirements, team experience, and technical research.
 
+### Frontend (in use)
+
+The frontend demo page is built with:
+
+* React and TypeScript
+* Vite (development server and build tool)
+* React Hook Form (form handling)
+
 ## Project Structure
 
 ```text
@@ -76,7 +84,43 @@ work-safebc-mileage-validator/
 
 The project is currently in the planning and research phase.
 
-Development setup instructions will be added as the technology stack is finalized.
+### Frontend demo page
+
+The `frontend/` folder contains a React form that validates a mileage claim as you fill it in. Nothing is sent anywhere; it only checks what you type.
+
+**Prerequisites**
+
+* [Node.js](https://nodejs.org) 22 LTS (or 20.19 or newer). Check with `node -v`.
+* Git
+
+**Set up and launch**
+
+```bash
+git clone <repo-url>
+cd work-safebc-mileage-validator/frontend
+npm install
+npm run dev
+```
+
+Open the address the terminal prints (usually http://localhost:5173). Press `Ctrl+C` in the terminal to stop the server.
+
+Run `npm install` again whenever someone adds a package (you will see changes to `package.json`).
+
+**Other commands** (run from the `frontend/` folder)
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the demo page with live reload |
+| `npm run build` | Type-checks and builds for production. Run before pushing to catch errors |
+| `npm run lint` | Checks the code with oxlint |
+| `npm run preview` | Serves the production build locally |
+
+**Troubleshooting**
+
+* `npm: command not found`: install Node.js and reopen your terminal.
+* `Could not find package.json`: you are in the wrong folder. `cd` into `frontend`.
+* The page looks unstyled: the WorkSafeBC stylesheet loads from the internet, so check your connection.
+* Port already in use: Vite offers the next free port. Use the address it prints.
 
 ## Data and Privacy
 
@@ -92,11 +136,11 @@ Only approved sample, synthetic, or de-identified data should be used during dev
 
 * [x] Create source code repository
 * [x] Establish initial project structure
-* [ ] Finalize technology stack
-* [ ] Complete competitor research
-* [ ] Complete project plan
-* [ ] Complete risk register
-* [ ] Confirm initial validation rules
+* [x] Finalize technology stack
+* [x] Complete competitor research
+* [x] Complete project plan
+* [x] Complete risk register
+* [x] Confirm initial validation rules
 * [ ] Develop proof of concept
 * [ ] Test validation workflow
 * [ ] Prepare final demonstration
