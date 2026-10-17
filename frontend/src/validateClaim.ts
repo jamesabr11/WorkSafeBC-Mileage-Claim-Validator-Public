@@ -54,7 +54,7 @@ export interface Issue {
   where?: string; // for example "Origin" or "Origin to Stop 1", shown in the results list
 }
 
-export const MAX_STOPS = 8;
+export const MAX_STOPS = 8; // # of stops after origin
 
 // "Origin", "Stop 1", ...
 export function pointLabel(index: number): string {

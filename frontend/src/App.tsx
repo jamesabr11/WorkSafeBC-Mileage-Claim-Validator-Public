@@ -274,10 +274,10 @@ export default function App() {
               })}
 
               <p>
-                <button type="button" onClick={ addStop } disabled={ count >= MAX_STOPS }>
+                <button type="button" onClick={ addStop } disabled={ count > MAX_STOPS }>
                   Add stop
                 </button>
-                { count >= MAX_STOPS && <span> Maximum of {MAX_STOPS} stops.</span> }
+                { count > MAX_STOPS && <span> Maximum of {MAX_STOPS} stops.</span> }
                 <FieldIssues
                   issues={ submitted ? liveIssues.filter((issue) => issue.field === "route") : [] }
                 />
