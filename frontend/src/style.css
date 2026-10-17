@@ -148,6 +148,15 @@ main > section:last-child h2 {
     margin-bottom: 12px;
 }
 
+.field-error {
+    display: block; color: #b00020; font-size: 0.9em;
+}
+
+.field-warning {
+    display: block; color: #8a5a00; font-size: 0.9em;
+}
+
+
 @media (max-width: 600px) {
     header {
         padding: 22px 18px;
