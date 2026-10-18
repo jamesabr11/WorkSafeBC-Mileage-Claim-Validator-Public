@@ -22,6 +22,8 @@ export interface ClaimInput {
   homeAddress: string;
   assignedOfficeAddress: string;
   claimedDistance: string; // total for the whole trip, as typed
+  date?: string; // [google-routes] added: "YYYY-MM-DD", for traffic estimates
+  departureTime?: string; // [google-routes] added: "HH:mm", not on the form yet
 }
 
 export interface LegReport {
@@ -40,9 +42,12 @@ export interface ClaimReport {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-export function runClaim(input: ClaimInput): ClaimReport {
+// [google-routes] was: export function runClaim(input: ClaimInput): ClaimReport {
+export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
   const { route, homeAddress, assignedOfficeAddress } = input;
-  const homeToAssigned = getRouteKms(homeAddress, assignedOfficeAddress)[0];
+  const departure = { date: input.date, departureTime: input.departureTime }; // [google-routes] added
+  // [google-routes] was: getRouteKms(homeAddress, assignedOfficeAddress)[0];
+  const homeToAssigned = (await getRouteKms(homeAddress, assignedOfficeAddress, departure))[0];
 
   const legs: LegReport[] = [];
   const shortest: number[] = [];
@@ -55,7 +60,8 @@ export function runClaim(input: ClaimInput): ClaimReport {
     const label = `${i === 0 ? "Origin" : `Stop ${i}`} to Stop ${i + 1}`;
     const from = TYPE_MAP[a.type];
     const to = TYPE_MAP[b.type];
-    const routes = getRouteKms(a.address, b.address);
+    // [google-routes] was: getRouteKms(a.address, b.address);
+    const routes = await getRouteKms(a.address, b.address, departure);
 
     if (!from || !to || routes.length === 0 || homeToAssigned === undefined) {
       allHaveRoutes = false;
@@ -73,7 +79,8 @@ export function runClaim(input: ClaimInput): ClaimReport {
 
     // The form has one claimed total, so each leg uses Google's first (default) route.
     const legKm = routes[0];
-    const officeToLocationKm = getRouteKms(assignedOfficeAddress, b.address)[0];
+    // [google-routes] was: getRouteKms(assignedOfficeAddress, b.address)[0];
+    const officeToLocationKm = (await getRouteKms(assignedOfficeAddress, b.address, departure))[0];
     const result: LegResult = calculateLeg(
       { from, to, legKm, officeToLocationKm },
       homeToAssigned,

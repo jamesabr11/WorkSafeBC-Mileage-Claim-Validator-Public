@@ -1,8 +1,21 @@
-// Fake stand-in for the Google Routes call. The real one returns up to 3 route
-// lengths in km for a trip, or an empty list if Google fails.
-// Swap this out when the Routes code is ready; nothing else changes.
-const FAKE_KM = 20;
+// Returns up to 3 route lengths in km for a trip (Google's default route
+// first), or an empty list if Google fails.
+// [google-routes] was a fake stand-in ("Swap this out when the Routes code is
+// ready"). Now calls the real Google Routes code in googleRoutes.ts; with no
+// API key it still returns the same 19 / 20 / 21 km as before.
+// [google-routes] Now async (Google calls take time), and takes the trip's
+// departure date/time so travel times can account for traffic.
+import { getRouteOptions } from "./googleRoutes"; // [google-routes] added
+import type { DepartureInput } from "./departureTime"; // [google-routes] added
 
-export function getRouteKms(_origin: string, _destination: string): number[] {
-  return [FAKE_KM - 1, FAKE_KM, FAKE_KM + 1];
+// [google-routes] was: const FAKE_KM = 20;
+// [google-routes] was: export function getRouteKms(_origin: string, _destination: string): number[] {
+export async function getRouteKms(
+  origin: string,
+  destination: string,
+  departure: DepartureInput = {}, // [google-routes] added
+): Promise<number[]> {
+  // [google-routes] was: return [FAKE_KM - 1, FAKE_KM, FAKE_KM + 1];
+  const lookup = await getRouteOptions(origin, destination, departure);
+  return lookup.options.map((o) => o.distanceKm);
 }

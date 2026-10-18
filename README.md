@@ -45,6 +45,45 @@ The final implementation may use synthetic, sample, or de-identified data.
 
 * Provide contextual travel policy guidance
 
+### Feature Details
+
+* **Validate claims before submission:** check for missing origin, destination, purpose, or other required information, duplicate entries, values outside expected ranges, and entries that may not meet travel policy. Identify the affected entry and explain what to correct.
+* **Verify travel distance and route:** compare the claimed distance with a calculated distance, flag differences beyond an agreed tolerance, and show both values. Support common scenarios involving home, assigned office, and work-related destinations.
+* **Detect unusual or anomalous claims:** flag unusually high mileage, duplicate or near-duplicate entries, multiple claims for the same trip, distances that don't match the entered destinations, and incomplete information. Every flag includes a reason, and a flag never rejects a claim automatically.
+* **Provide actionable feedback:** explain each issue in plain language, name the relevant rule, and recommend a corrective action.
+* **Provide contextual travel policy guidance:** short, relevant explanations of the policy requirement behind each flag.
+
+## Travel Policy Rules
+
+The rules below are summarized from the sponsor's travel policy (sections 4.4 to 4.6) and worked examples.
+
+### Mileage by Trip Type
+
+Each leg of a trip is classified by where it starts and ends. Location types are home, assigned office, non-assigned WorkSafeBC office, non-WorkSafeBC location, and travel terminal (airport, ferry terminal, or other transit terminal).
+
+| From | To | Reimbursable distance |
+| --- | --- | --- |
+| Home | Assigned office | Nil (regular commute) |
+| Home | Non-assigned office | Distance beyond the normal home-to-assigned-office commute (minimum 0) |
+| Home | Non-WorkSafeBC location | Lesser of distance from home or from the assigned office |
+| Home | Travel terminal | Full mileage |
+| Assigned office | Non-assigned office | Full mileage |
+| Assigned office | Non-WorkSafeBC location | Full mileage |
+| Non-WorkSafeBC location | Non-WorkSafeBC location | Full mileage |
+| Non-WorkSafeBC location | Non-assigned office | Full mileage |
+| Non-assigned office | Non-assigned office | Full mileage |
+| Non-assigned office | Home | Distance beyond the normal commute (minimum 0) |
+
+Location-type combinations not listed above are flagged for Accounting review rather than calculated.
+
+### Other Policy Limits
+
+* Travellers are expected to use Google Maps to determine mileage, and are reimbursed for actual mileage driven.
+* Driving more than 425 km one way (850 km round trip) on the first and last day of travel requires additional approval and an airfare comparison. Multi-stop itineraries where air travel isn't practical are exempt from the comparison.
+* The commute deduction applies only to daily commutes, not overnight travel.
+* Commute-related reimbursement is the greater of $5.00 per day or the mileage allowance.
+* Mileage is paid at the Appendix A rate per business kilometre, in Canadian dollars.
+
 ## Technology
 
 The project technology stack is currently being researched.
@@ -66,6 +105,80 @@ The frontend demo page is built with:
 * React and TypeScript
 * Vite (development server and build tool)
 * React Hook Form (form handling)
+
+## Route Distance Verification (`feature/google-routes-distance`)
+
+This branch replaces the backend's fake route distances (`routeStub.ts`) with the Google Routes API. It's built on `feature/trip-type-rules`, so the rules engine and `/api/validate` now use real distances.
+
+### What It Does
+
+* Returns up to three driving routes per leg, each with distance, travel time with and without traffic, a route summary, and a route line for maps.
+* Requests each leg separately, because Google doesn't return alternative routes when stops are included. The legs are then combined into up to three full-trip routes.
+* Accounts for the trip's date and time. Google rejects past departure times for driving, so a past trip is moved to the same weekday and local Vancouver time in a later week (at least a day ahead). That gives Google's typical traffic for that time slot. Without a departure time, travel times ignore traffic. Distances are unaffected either way.
+* Reuses results for identical requests, so the same pair of addresses in one claim only costs one Google call.
+* Runs in mock mode when no API key is set. Mock mode returns the same 19, 20, and 21 km values as the original stub.
+
+### Setup
+
+1. Create a Google Cloud project with billing, enable the **Routes API**, and create an API key restricted to the Routes API. Set a daily quota cap on the Routes API to prevent unexpected charges.
+2. Copy `backend/.env.example` to `backend/.env` and set `GOOGLE_MAPS_API_KEY`. The `.env` file is ignored by git and must never be committed.
+3. From `backend/`, run `npm install`, then `npm run dev`. The console shows whether routes are coming from `google` or `mock`.
+4. Run `npm test` to run the backend tests. They use mocked Google responses and don't need a key.
+
+### Endpoints
+
+Both endpoints take the same request body. `date` and `departureTime` are optional.
+
+```json
+{
+  "route": [
+    { "type": "home", "address": "8008 Jadetree Ct, Vancouver, BC" },
+    { "type": "non-assigned-office", "address": "6450 Roberts St, Burnaby, BC" }
+  ],
+  "homeAddress": "8008 Jadetree Ct, Vancouver, BC",
+  "assignedOfficeAddress": "5500 152 St, Surrey, BC",
+  "claimedDistance": "12",
+  "date": "2026-10-13",
+  "departureTime": "08:00"
+}
+```
+
+* `POST /api/validate`: the existing rules engine endpoint. The response shape is unchanged.
+* `POST /api/routes`: the full route details. For each leg, it returns the route options, which option is shortest and which is fastest, and any error. For the whole trip, it returns the combined routes, the shortest and longest total distance, and how the departure time was handled. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored here.
+
+### Frontend Inputs Needed
+
+* `departureTime`, as `"HH:mm"` in 24-hour time. The form doesn't have this field yet. The backend accepts it, and works without it.
+* The form doesn't call the backend yet. When it does, `date` and the resolved `route` addresses can be sent as they are.
+
+### Changes to the Rules Engine Code (Let Austin Know)
+
+These are minimal edits to code from `feature/trip-type-rules` so it can use real Google distances. Each edited line is marked with a `[google-routes]` comment.
+
+* [ ] `routeStub.ts`: `getRouteKms()` now calls Google through `googleRoutes.ts`, is async, and takes an optional departure date and time. It returns the same `number[]` (km, Google's default route first, empty on failure).
+* [ ] `runClaim.ts`: `runClaim()` is now async and awaits each `getRouteKms()` call. `ClaimInput` has optional `date` and `departureTime` fields, which are passed to every route lookup.
+* [ ] `server.ts`: loads `backend/.env`, awaits `runClaim()`, passes `date` and `departureTime` through, and adds `POST /api/routes`.
+* [ ] `package.json`: adds an `npm test` script. No new packages were added.
+
+Found while testing with real Google distances (rules engine logic, not changed):
+
+* [ ] **What "claimed distance" means.** The distance check compares the claimed distance with the distance driven. In sponsor Example 3, entering the reimbursable 34.7 km gets flagged as outside the 60.55 to 68.99 km driving range. Decide whether the form asks for the distance driven or the distance claimed for reimbursement, and label the field to match.
+* [ ] **Missing home address blocks every leg.** `runClaim()` needs the home-to-assigned-office distance before calculating any leg. Without a home address, even full-mileage legs such as office to office return "Could not get a distance." The old stub hid this because it returned distances for empty addresses.
+
+### Not Yet Included
+
+* Round-trip calculation.
+* Address autocomplete (Google Places).
+* Flags for BC statutory holidays, ferry distance, tolls, and address partial matches.
+
+### Open Questions for the Sponsor
+
+* Is the Google Routes API an acceptable source for the "use Google Maps" requirement? Its distances can differ slightly from the Google Maps app.
+* Is there an official rule for which route sets the expected distance? Example 10 chose "the southernmost route for consistency."
+* Is typical traffic for the same weekday and time acceptable, given Google can't look up traffic for past dates?
+* Should ferry crossings count as driven distance?
+* Should the return leg of a round trip be calculated separately?
+* The worked examples list home to the Surrey office as both 29.5 km and 19.5 km (Example 10). Which is correct? Example 3 also labels the Abbotsford distance as "Burnaby", Example 6 uses a Burnaby street address for the travel terminal, and Example 10 lists 52.9 km for two different legs.
 
 ## Project Structure
 
