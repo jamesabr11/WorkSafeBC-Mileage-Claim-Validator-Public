@@ -235,6 +235,56 @@ Run `npm install` again whenever someone adds a package (you will see changes to
 * The page looks unstyled: the WorkSafeBC stylesheet loads from the internet, so check your connection.
 * Port already in use: Vite offers the next free port. Use the address it prints.
 
+## Backend Validation — Quick Test Guide
+
+### 1. Install Dependencies and Run Tests
+
+From the repository root:
+
+```bash
+cd backend-validation
+npm install
+npm run test
+```
+
+### 2. Start the Server
+
+```bash
+npm run dev
+```
+
+The server runs at `http://localhost:3001`. Keep it running and open a second terminal for requests.
+
+### 3. Test the API
+
+**Health check (GET):**
+
+```bash
+curl http://localhost:3001/api/health
+```
+
+**Test invalid claim (POST):**
+
+This example includes a future date, missing purpose, invalid distance, and incomplete route to demonstrate error and warning responses.
+
+```bash
+curl -s -X POST http://localhost:3001/api/claims/validate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "",
+    "homeAddress": "",
+    "assignedOffice": "",
+    "date": "2026-11-20",
+    "purpose": "",
+    "route": [
+      {"type": "home", "location": ""}
+    ],
+    "claimedDistance": "-50"
+  }'
+```
+
+**Expected result:** `"valid": false`, with blocking errors and non-blocking warnings returned in JSON.
+
 ## Data and Privacy
 
 This repository should not contain confidential WorkSafeBC information, personal employee information, credentials, API keys, or other sensitive data.
