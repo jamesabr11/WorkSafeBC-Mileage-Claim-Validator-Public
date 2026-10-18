@@ -148,8 +148,8 @@ Both endpoints take the same request body. `date` and `departureTime` are option
 
 ### Frontend Inputs Needed
 
-* `departureTime`, as `"HH:mm"` in 24-hour time. The form doesn't have this field yet. The backend accepts it, and works without it.
-* The form doesn't call the backend yet. When it does, `date` and the resolved `route` addresses can be sent as they are.
+* The form now has a `departureTime` field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects.
+* The form doesn't call the backend yet. When it does, `date`, `departureTime`, and the resolved `route` addresses can be sent as they are.
 
 ### Changes to the Rules Engine Code (Let Austin Know)
 

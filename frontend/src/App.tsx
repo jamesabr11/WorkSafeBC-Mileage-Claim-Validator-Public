@@ -63,6 +63,7 @@ export default function App() {
       homeAddress: "",
       assignedOffice: "",
       date: "",
+      departureTime: "",
       purpose: "",
       route: [emptyPoint], // Origin, Stop 1, etc.
       claimedDistance: ""
@@ -156,6 +157,13 @@ export default function App() {
                 <br />
                 <input type="date" id="date" required { ...register("date") } />
                 <FieldIssues issues={ issuesFor("date") } />
+              </p>
+
+              <p>
+                <label htmlFor="departure-time">Departure Time:</label>
+                <br />
+                <input type="time" id="departure-time" required { ...register("departureTime") } />
+                <FieldIssues issues={ issuesFor("departureTime") } />
               </p>
 
               <p>

@@ -33,6 +33,7 @@ export interface ClaimFormValues {
   homeAddress: string;
   assignedOffice: string;
   date: string;
+  departureTime: string;
   purpose: string;
   route: RoutePoint[];
   claimedDistance: string;
@@ -122,6 +123,11 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
     add("error", "date", "Please select the travel date.");
   } else if (new Date(claim.date + "T00:00") > new Date()) {
     add("error", "date", "The travel date can't be in the future.");
+  }
+
+  // Departure time (the time input gives "HH:MM" in 24-hour form)
+  if (!claim.departureTime) {
+    add("error", "departureTime", "Please enter the departure time.");
   }
 
   // Purpose
