@@ -16,6 +16,52 @@ const app = express();
 app.use(cors()); // lets the React dev server (port 5173) call this
 app.use(express.json());
 
+// Health check
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok" });
+});
+
+// Claim validation (Zod-based schema validation)
+app.post("/api/claims/validate", (req, res) => {
+  try {
+    const parsed = claimSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      return res.status(400).json({
+        valid: false,
+        errors: [
+          {
+            level: "error",
+            field: "_schema",
+            message: "Invalid request structure",
+          },
+        ],
+        warnings: [],
+      });
+    }
+
+    const result = validateClaim(parsed.data);
+
+    res.json({
+      valid: result.valid,
+      errors: result.errors,
+      warnings: result.warnings,
+    });
+  } catch (err) {
+    res.status(500).json({
+      valid: false,
+      errors: [
+        {
+          level: "error",
+          field: "_internal",
+          message: "Internal server error",
+        },
+      ],
+      warnings: [],
+    });
+  }
+});
+
 // Takes the claim, runs the rules engine, returns the per-leg results.
 // [google-routes] was: app.post("/api/validate", (req, res) => {
 app.post("/api/validate", async (req, res) => {
