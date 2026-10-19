@@ -238,15 +238,19 @@ Run `npm install` again whenever someone adds a package (you will see changes to
 
 ## Backend Validation — Quick Test Guide
 
+Claim validation is part of the combined backend in `backend/`, alongside the rules engine and Google Routes endpoints. Its code is in `backend/src/validation/`.
+
 ### 1. Install Dependencies and Run Tests
 
 From the repository root:
 
 ```bash
-cd backend-validation
+cd backend
 npm install
-npm run test
+npm test
 ```
+
+`npm test` runs the Google Routes tests and the claim validation tests.
 
 ### 2. Start the Server
 
@@ -256,7 +260,18 @@ npm run dev
 
 The server runs at `http://localhost:3001`. Keep it running and open a second terminal for requests.
 
+| Endpoint | What it does |
+|---|---|
+| `GET /api/health` | Health check |
+| `POST /api/claims/validate` | Checks the form's fields for missing or invalid information |
+| `POST /api/validate` | Runs the rules engine with Google distances |
+| `POST /api/routes` | Returns Google route options for each leg |
+
+Run `npm run build` before pushing. It type-checks the code and catches errors such as missing imports that `npm run dev` and the tests don't report.
+
 ### 3. Test the API
+
+On Windows, run these `curl` commands in Git Bash (installed with Git). PowerShell handles the quotes in the JSON differently.
 
 **Health check (GET):**
 
@@ -284,7 +299,7 @@ curl -s -X POST http://localhost:3001/api/claims/validate \
   }'
 ```
 
-**Expected result:** `"valid": false`, with blocking errors and non-blocking warnings returned in JSON.
+**Expected result:** `"valid": false`, with 5 errors (future date, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office).
 
 ## Data and Privacy
 

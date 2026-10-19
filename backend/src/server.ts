@@ -4,6 +4,8 @@ import cors from "cors";
 import { runClaim } from "./engine/runClaim";
 import { getTripRoutes, type TripPoint } from "./engine/tripRoutes"; // [google-routes] added
 import { routesMode } from "./engine/googleRoutes"; // [google-routes] added
+import { claimSchema } from "./validation/claimSchema";
+import { validateClaim } from "./validation/validateClaim";
 
 // [google-routes] added: loads GOOGLE_MAPS_API_KEY / ROUTES_MODE from backend/.env
 try {
