@@ -1,0 +1,114 @@
+// Calls to the backend (backend/src/server.ts).
+// Every endpoint takes the same request body, built by buildClaimRequest().
+
+import { officeById } from "./offices";
+import { resolveLocation, type ClaimFormValues } from "./validateClaim";
+
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+
+// The raw form values (for /api/claims/validate) plus the resolved addresses
+// (for /api/validate and /api/routes). Each endpoint ignores what it doesn't use.
+export interface ClaimRequest {
+  name: string;
+  homeAddress: string;
+  assignedOffice: string; // office id
+  assignedOfficeAddress: string;
+  date: string; // "YYYY-MM-DD"
+  departureTime: string; // "HH:mm", 24-hour
+  purpose: string;
+  claimedDistance: string;
+  route: { type: string; location: string; address: string }[];
+}
+
+export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
+  return {
+    name: values.name,
+    homeAddress: values.homeAddress.trim(),
+    assignedOffice: values.assignedOffice,
+    assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
+    date: values.date,
+    departureTime: values.departureTime,
+    purpose: values.purpose,
+    claimedDistance: values.claimedDistance,
+    route: values.route.map((point) => ({
+      type: point.type,
+      location: point.location,
+      address: resolveLocation(point, values),
+    })),
+  };
+}
+
+// POST /api/claims/validate
+export interface ServerIssue {
+  level: "error" | "warning";
+  field: string;
+  message: string;
+}
+
+export interface ClaimCheck {
+  valid: boolean;
+  errors: ServerIssue[];
+  warnings: ServerIssue[];
+}
+
+// POST /api/validate
+export interface LegReport {
+  label: string;
+  km: number | null; // reimbursable
+  reason: string;
+  drivenKm: number | null;
+}
+
+export interface ClaimReport {
+  legs: LegReport[];
+  totalDrivenKm: number | null;
+  totalReimbursableKm: number | null;
+  distanceCheck: { status: "ok" | "outside_range" | "cannot_check"; message?: string };
+}
+
+// POST /api/routes
+export interface RouteOption {
+  distanceKm: number;
+  durationMinutes: number;
+  staticDurationMinutes: number;
+  trafficDelayMinutes: number;
+  description: string;
+}
+
+export interface TripLeg {
+  label: string;
+  options: RouteOption[];
+  shortestIndex: number | null;
+  fastestIndex: number | null;
+  error: string | null;
+}
+
+export interface TripRoutes {
+  departure: { trafficAware: boolean; note: string };
+  source: "google" | "mock";
+  legs: TripLeg[];
+  combinedRoutes: { legChoices: number[]; distanceKm: number; durationMinutes: number }[];
+}
+
+async function post<T>(path: string, body: ClaimRequest): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Couldn't reach the validation server. Check that the backend is running.");
+  }
+  const data = await res.json().catch(() => null);
+  // /api/claims/validate answers 400 with a normal ClaimCheck body
+  if (!res.ok && !(path === "/api/claims/validate" && data)) {
+    throw new Error(data?.error ?? `The validation server returned an error (${res.status}).`);
+  }
+  return data as T;
+}
+
+export const checkClaim = (body: ClaimRequest) => post<ClaimCheck>("/api/claims/validate", body);
+export const runRules = (body: ClaimRequest) => post<ClaimReport>("/api/validate", body);
+export const getRoutes = (body: ClaimRequest) => post<TripRoutes>("/api/routes", body);

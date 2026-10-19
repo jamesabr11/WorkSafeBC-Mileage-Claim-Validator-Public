@@ -146,10 +146,12 @@ Both endpoints take the same request body. `date` and `departureTime` are option
 * `POST /api/validate`: the existing rules engine endpoint. The response shape is unchanged.
 * `POST /api/routes`: the full route details. For each leg, it returns the route options, which option is shortest and which is fastest, and any error. For the whole trip, it returns the combined routes, the shortest and longest total distance, and how the departure time was handled. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored here.
 
-### Frontend Inputs Needed
+### Frontend Connection
 
-* The form now has a `departureTime` field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects.
-* The form doesn't call the backend yet. When it does, `date`, `departureTime`, and the resolved `route` addresses can be sent as they are.
+* The form has a `departureTime` field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects.
+* When the form's own checks pass, **Validate Mileage Claim** sends one request body (built in `frontend/src/api.ts`) to `/api/claims/validate`. If that passes, it sends the same body to `/api/validate` and `/api/routes`, and shows the distance check, per-leg reimbursable distances, and suggested routes.
+* The request body includes both the raw form values (`location`, `assignedOffice`) for claim validation and the resolved addresses (`address`, `assignedOfficeAddress`) for the rules engine and Google Routes. Each endpoint ignores the fields it doesn't use.
+* The frontend calls `http://localhost:3001` by default. Set `VITE_API_URL` in `frontend/.env` to use a different backend address.
 
 ### Changes to the Rules Engine Code (Let Austin Know)
 
@@ -299,7 +301,7 @@ curl -s -X POST http://localhost:3001/api/claims/validate \
   }'
 ```
 
-**Expected result:** `"valid": false`, with 5 errors (future date, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office).
+**Expected result:** `"valid": false`, with 6 errors (future date, missing departure time, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office).
 
 ## Data and Privacy
 

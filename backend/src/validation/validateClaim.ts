@@ -97,6 +97,22 @@ export function validateClaim(claim: Claim): ValidationResult {
     }
   }
 
+  // Departure time (error). The form's time input gives "HH:mm" in 24-hour form
+  const departureTime = claim.departureTime?.trim() ?? "";
+  if (!departureTime) {
+    errors.push({
+      level: "error",
+      field: "departureTime",
+      message: "Please enter the departure time.",
+    });
+  } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) {
+    errors.push({
+      level: "error",
+      field: "departureTime",
+      message: "Please enter the departure time as hours and minutes, for example 08:30.",
+    });
+  }
+
   // Purpose (error)
   if (!purpose) {
     errors.push({

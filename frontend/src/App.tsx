@@ -12,6 +12,23 @@ import {
   type LocationType,
 } from "./validateClaim";
 import { OFFICES, OFFICE_REGIONS, officeById } from "./offices";
+import {
+  buildClaimRequest,
+  checkClaim,
+  getRoutes,
+  runRules,
+  type ClaimCheck,
+  type ClaimReport,
+  type TripRoutes,
+} from "./api";
+import DistanceResults from "./DistanceResults";
+
+type ServerState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "rejected"; requestKey: string; check: ClaimCheck }
+  | { status: "done"; requestKey: string; check: ClaimCheck; report: ClaimReport; routes: TripRoutes };
 
 function FieldIssues({ issues }: { issues: Issue[] }) {
   return (
@@ -89,8 +106,35 @@ export default function App() {
   // A new stop goes below the last one
   const addStop = () => append(emptyPoint);
 
-  // This tool validates only, so nothing is ever sent anywhere
-  const onSubmit = () => setSubmitted(true);
+  const [server, setServer] = useState<ServerState>({ status: "idle" });
+
+  // The backend (and Google) is only called once the form's own checks pass
+  const onSubmit = async (data: ClaimFormValues) => {
+    setSubmitted(true);
+    if (validateClaim(data).some((issue) => issue.level === "error")) {
+      setServer({ status: "idle" });
+      return;
+    }
+
+    const request = buildClaimRequest(data);
+    const requestKey = JSON.stringify(request);
+    setServer({ status: "loading" });
+    try {
+      const check = await checkClaim(request);
+      if (!check.valid) {
+        setServer({ status: "rejected", requestKey, check });
+        return;
+      }
+      const [report, routes] = await Promise.all([runRules(request), getRoutes(request)]);
+      setServer({ status: "done", requestKey, check, report, routes });
+    } catch (err) {
+      setServer({ status: "error", message: (err as Error).message });
+    }
+  };
+
+  const isStale =
+    (server.status === "done" || server.status === "rejected") &&
+    server.requestKey !== JSON.stringify(buildClaimRequest(values));
 
   const assignedOfficeInfo = officeById(values.assignedOffice);
 
@@ -313,7 +357,9 @@ export default function App() {
                 Your claim will be checked for missing information and policy
                 requirements.
               </p>
-              <button type="submit">Validate Mileage Claim</button>
+              <button type="submit" disabled={ server.status === "loading" }>
+                { server.status === "loading" ? "Checking..." : "Validate Mileage Claim" }
+              </button>
             </section>
           </form>
         </section>
@@ -323,7 +369,7 @@ export default function App() {
           <div aria-live="polite">
             {submitted &&
               (liveIssues.length === 0 ? (
-                <p>No issues found. This claim is ready to submit.</p>
+                <p>No issues found in the form.</p>
               ) : (
                 <ul>
                   {liveIssues.map((issue, i) => (
@@ -335,6 +381,26 @@ export default function App() {
                   ))}
                 </ul>
               ))}
+
+            {server.status === "loading" && <p>Checking distances with Google Maps...</p>}
+
+            {server.status === "error" && <p className="field-error">{ server.message }</p>}
+
+            {isStale && (
+              <p className="field-warning">
+                The claim has changed since it was checked. Click Validate Mileage Claim again to update the results.
+              </p>
+            )}
+
+            {server.status === "rejected" && (
+              <ul>
+                {server.check.errors.map((issue, i) => (
+                  <li key={ i }>Error: { issue.message }</li>
+                ))}
+              </ul>
+            )}
+
+            {server.status === "done" && <DistanceResults report={ server.report } routes={ server.routes } />}
           </div>
         </section>
       </main>

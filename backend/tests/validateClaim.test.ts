@@ -7,6 +7,7 @@ const validClaim: Claim = {
   homeAddress: "123 Main St, Vancouver, BC",
   assignedOffice: "burnaby",
   date: "2026-10-15",
+  departureTime: "08:00",
   purpose: "Client meeting",
   route: [
     { type: "home", location: "" },
@@ -16,6 +17,31 @@ const validClaim: Claim = {
 };
 
 describe("validateClaim", () => {
+  it("flags missing departure time", () => {
+    for (const departureTime of [undefined, "", "  "]) {
+      const result = validateClaim({ ...validClaim, departureTime });
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({ level: "error", field: "departureTime" })
+      );
+    }
+  });
+
+  it("flags departure time that isn't 24-hour HH:mm", () => {
+    for (const departureTime of ["8:00", "08:00:00", "25:00", "5:30 PM"]) {
+      const result = validateClaim({ ...validClaim, departureTime });
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({ level: "error", field: "departureTime" })
+      );
+    }
+  });
+
+  it("accepts 24-hour departure times", () => {
+    for (const departureTime of ["00:00", "08:30", "17:45", "23:59"]) {
+      const result = validateClaim({ ...validClaim, departureTime });
+      expect(result.errors.filter((e) => e.field === "departureTime")).toHaveLength(0);
+    }
+  });
+
   it("accepts a valid claim", () => {
     const result = validateClaim(validClaim);
     expect(result.valid).toBe(true);

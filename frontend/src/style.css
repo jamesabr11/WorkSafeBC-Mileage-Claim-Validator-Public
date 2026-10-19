@@ -156,6 +156,20 @@ main > section:last-child h2 {
     display: block; color: #8a5a00; font-size: 0.9em;
 }
 
+.results-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0;
+}
+
+.results-table th,
+.results-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+    vertical-align: top;
+}
+
 
 @media (max-width: 600px) {
     header {

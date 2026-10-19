@@ -18,6 +18,7 @@ export const claimSchema = z.object({
   homeAddress: z.string(),
   assignedOffice: z.string(),
   date: z.string(),
+  departureTime: z.string().optional(), // "HH:mm", 24-hour
   purpose: z.string(),
   route: z.array(routePointSchema),
   claimedDistance: z.union([z.string(), z.number()]),
