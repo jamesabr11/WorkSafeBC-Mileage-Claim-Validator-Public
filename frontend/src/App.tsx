@@ -63,7 +63,7 @@ function OfficeOptions({ exclude }: { exclude?: string }) {
   );
 }
 
-const emptyPoint = { type: "" as const, location: "" };
+const emptyPoint = { type: "" as const, location: "", departureTime: "" };
 
 export default function App() {
   const {
@@ -80,7 +80,6 @@ export default function App() {
       homeAddress: "",
       assignedOffice: "",
       date: "",
-      departureTime: "",
       purpose: "",
       route: [emptyPoint], // Origin, Stop 1, etc.
       claimedDistance: ""
@@ -203,12 +202,12 @@ export default function App() {
                 <FieldIssues issues={ issuesFor("date") } />
               </p>
 
-              <p>
+              {/* <p>
                 <label htmlFor="departure-time">Departure Time:</label>
                 <br />
                 <input type="time" id="departure-time" required { ...register("departureTime") } />
                 <FieldIssues issues={ issuesFor("departureTime") } />
-              </p>
+              </p> */}
 
               <p>
                 <label htmlFor="purpose">Business Purpose:</label>
@@ -315,6 +314,19 @@ export default function App() {
                         <FieldIssues issues={ issuesFor(`route.${index}.location`) } />
                       </p>
                     )}
+
+                    {index === 0 || index < count - 1 ? (
+                      <p>
+                        <label htmlFor={ `departure-time-${index}` }>Departure time:</label>
+                        <br />
+                        <input
+                          type="time"
+                          id={ `departure-time-${index}` }
+                          { ...register(`route.${index}.departureTime`) }
+                        />
+                        <FieldIssues issues={ issuesFor(`route.${index}.departureTime`) } />
+                      </p>
+                    ) : null}
 
                     {count > 1 && index > 0 && (
                       <button type="button" onClick={ () => remove(index) }>

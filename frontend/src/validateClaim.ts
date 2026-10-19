@@ -26,6 +26,7 @@ export const LOCATION_TYPES: { value: Exclude<LocationType, "">; label: string }
 export interface RoutePoint {
   type: LocationType;
   location: string;
+  departureTime: string;
 }
 
 export interface ClaimFormValues {
@@ -33,7 +34,6 @@ export interface ClaimFormValues {
   homeAddress: string;
   assignedOffice: string;
   date: string;
-  departureTime: string;
   purpose: string;
   route: RoutePoint[];
   claimedDistance: string;
@@ -125,11 +125,6 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
     add("error", "date", "The travel date can't be in the future.");
   }
 
-  // Departure time (the time input gives "HH:MM" in 24-hour form)
-  if (!claim.departureTime) {
-    add("error", "departureTime", "Please enter the departure time.");
-  }
-
   // Purpose
   if (!purpose) add("error", "purpose", "Please enter the business purpose of the trip.");
 
@@ -147,6 +142,11 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
 
   points.forEach((point, i) => {
     const label = pointLabel(i);
+
+    // Departure time for this stop ("HH:MM" 24-hour format)
+    if ((i === 0 || i < points.length - 1) && !point.departureTime) {
+      add("error", `route.${i}.departureTime`, "Please enter your departure time.");
+    }
 
     if (!point.type) {
       add("error", `route.${i}.type`, "Please select the location type.", label);
