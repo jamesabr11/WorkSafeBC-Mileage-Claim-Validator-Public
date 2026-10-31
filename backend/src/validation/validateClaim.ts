@@ -97,22 +97,6 @@ export function validateClaim(claim: Claim): ValidationResult {
     }
   }
 
-  // Departure time (error). The form's time input gives "HH:mm" in 24-hour form
-  const departureTime = claim.departureTime?.trim() ?? "";
-  if (!departureTime) {
-    errors.push({
-      level: "error",
-      field: "departureTime",
-      message: "Please enter the departure time.",
-    });
-  } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) {
-    errors.push({
-      level: "error",
-      field: "departureTime",
-      message: "Please enter the departure time as hours and minutes, for example 08:30.",
-    });
-  }
-
   // Purpose (error)
   if (!purpose) {
     errors.push({
@@ -157,6 +141,27 @@ export function validateClaim(claim: Claim): ValidationResult {
   // Route point validation
   points.forEach((point, i) => {
     const label = pointLabel(i);
+
+    // Departure time (error) for every point the employee left, i.e. all but
+    // the final destination. The form's time input gives "HH:mm" in 24-hour
+    // form. A claim-level departureTime still counts for the origin.
+    if (i === 0 || i < points.length - 1) {
+      const departureTime =
+        point.departureTime?.trim() || (i === 0 ? claim.departureTime?.trim() ?? "" : "");
+      if (!departureTime) {
+        errors.push({
+          level: "error",
+          field: `route.${i}.departureTime`,
+          message: `${label}: Please enter the departure time.`,
+        });
+      } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) {
+        errors.push({
+          level: "error",
+          field: `route.${i}.departureTime`,
+          message: `${label}: Please enter the departure time as hours and minutes, for example 08:30.`,
+        });
+      }
+    }
 
     if (!point.type) {
       errors.push({

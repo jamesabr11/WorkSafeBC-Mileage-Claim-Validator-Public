@@ -63,13 +63,13 @@ export default function DistanceResults({ report, routes }: { report: ClaimRepor
       </p>
 
       <h3>Suggested Routes</h3>
-      <p>{ routes.departure.note }</p>
       {routes.source === "mock" && (
         <p className="field-warning">These are sample routes. The server isn't connected to Google.</p>
       )}
       {routes.legs.map((leg) => (
         <div key={ leg.label }>
           <h4>{ leg.label }</h4>
+          <p>{ leg.departure.note }</p>
           {leg.error ? (
             <p className="field-error">{ leg.error }</p>
           ) : (

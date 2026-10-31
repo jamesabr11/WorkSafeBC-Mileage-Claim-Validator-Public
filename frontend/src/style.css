@@ -156,6 +156,10 @@ main > section:last-child h2 {
     display: block; color: #8a5a00; font-size: 0.9em;
 }
 
+.field-note {
+    color: #555; font-size: 0.9em; font-style: italic;
+}
+
 .results-table {
     width: 100%;
     border-collapse: collapse;

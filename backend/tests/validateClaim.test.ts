@@ -7,39 +7,72 @@ const validClaim: Claim = {
   homeAddress: "123 Main St, Vancouver, BC",
   assignedOffice: "burnaby",
   date: "2026-10-15",
-  departureTime: "08:00",
   purpose: "Client meeting",
   route: [
-    { type: "home", location: "" },
+    { type: "home", location: "", departureTime: "08:00" },
     { type: "assigned-office", location: "" },
   ],
   claimedDistance: "42.5",
 };
 
+const withOriginTime = (departureTime: string | undefined): Claim => ({
+  ...validClaim,
+  route: [{ ...validClaim.route[0], departureTime }, validClaim.route[1]],
+});
+
+const departureErrors = (claim: Claim) =>
+  validateClaim(claim).errors.filter((e) => e.field.endsWith("departureTime"));
+
 describe("validateClaim", () => {
-  it("flags missing departure time", () => {
+  it("flags a missing origin departure time", () => {
     for (const departureTime of [undefined, "", "  "]) {
-      const result = validateClaim({ ...validClaim, departureTime });
-      expect(result.errors).toContainEqual(
-        expect.objectContaining({ level: "error", field: "departureTime" })
+      expect(departureErrors(withOriginTime(departureTime))).toContainEqual(
+        expect.objectContaining({
+          level: "error",
+          field: "route.0.departureTime",
+          message: "Origin: Please enter the departure time.",
+        })
       );
     }
   });
 
   it("flags departure time that isn't 24-hour HH:mm", () => {
     for (const departureTime of ["8:00", "08:00:00", "25:00", "5:30 PM"]) {
-      const result = validateClaim({ ...validClaim, departureTime });
-      expect(result.errors).toContainEqual(
-        expect.objectContaining({ level: "error", field: "departureTime" })
+      expect(departureErrors(withOriginTime(departureTime))).toContainEqual(
+        expect.objectContaining({ level: "error", field: "route.0.departureTime" })
       );
     }
   });
 
   it("accepts 24-hour departure times", () => {
     for (const departureTime of ["00:00", "08:30", "17:45", "23:59"]) {
-      const result = validateClaim({ ...validClaim, departureTime });
-      expect(result.errors.filter((e) => e.field === "departureTime")).toHaveLength(0);
+      expect(departureErrors(withOriginTime(departureTime))).toHaveLength(0);
     }
+  });
+
+  it("needs a departure time for every stop except the final destination", () => {
+    const claim: Claim = {
+      ...validClaim,
+      route: [
+        { type: "home", location: "", departureTime: "08:00" },
+        { type: "non-worksafebc", location: "10362 King George Blvd, Surrey, BC" },
+        { type: "assigned-office", location: "" },
+      ],
+    };
+    expect(departureErrors(claim)).toEqual([
+      expect.objectContaining({
+        field: "route.1.departureTime",
+        message: "Stop 1: Please enter the departure time.",
+      }),
+    ]);
+
+    claim.route[1].departureTime = "10:30";
+    expect(departureErrors(claim)).toHaveLength(0);
+  });
+
+  it("still accepts a claim-level departure time for the origin", () => {
+    const claim: Claim = { ...withOriginTime(undefined), departureTime: "08:00" };
+    expect(departureErrors(claim)).toHaveLength(0);
   });
 
   it("accepts a valid claim", () => {

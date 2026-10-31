@@ -114,7 +114,7 @@ This branch replaces the backend's fake route distances (`routeStub.ts`) with th
 
 * Returns up to three driving routes per leg, each with distance, travel time with and without traffic, a route summary, and a route line for maps.
 * Requests each leg separately, because Google doesn't return alternative routes when stops are included. The legs are then combined into up to three full-trip routes.
-* Accounts for the trip's date and time. Google rejects past departure times for driving, so a past trip is moved to the same weekday and local Vancouver time in a later week (at least a day ahead). That gives Google's typical traffic for that time slot. Without a departure time, travel times ignore traffic. Distances are unaffected either way.
+* Accounts for the trip's date and time. Each leg uses the departure time from the point it starts at, so later legs use the time the employee left that stop. Google rejects past departure times for driving, so a past trip is moved to the same weekday and local Vancouver time in a later week (at least a day ahead). That gives Google's typical traffic for that time slot. Without a departure time, travel times ignore traffic. Distances are unaffected either way.
 * Reuses results for identical requests, so the same pair of addresses in one claim only costs one Google call.
 * Runs in mock mode when no API key is set. Mock mode returns the same 19, 20, and 21 km values as the original stub.
 
@@ -127,28 +127,29 @@ This branch replaces the backend's fake route distances (`routeStub.ts`) with th
 
 ### Endpoints
 
-Both endpoints take the same request body. `date` and `departureTime` are optional.
+Both endpoints take the same request body. `date` and the departure times are optional. Each route point's `departureTime` is when the employee left it; the final destination doesn't need one. A top-level `departureTime` is used for any point without its own.
 
 ```json
 {
   "route": [
-    { "type": "home", "address": "8008 Jadetree Ct, Vancouver, BC" },
+    { "type": "home", "address": "8008 Jadetree Ct, Vancouver, BC", "departureTime": "08:00" },
+    { "type": "non-worksafebc", "address": "10362 King George Blvd, Surrey, BC", "departureTime": "10:30" },
     { "type": "non-assigned-office", "address": "6450 Roberts St, Burnaby, BC" }
   ],
   "homeAddress": "8008 Jadetree Ct, Vancouver, BC",
   "assignedOfficeAddress": "5500 152 St, Surrey, BC",
-  "claimedDistance": "12",
-  "date": "2026-10-13",
-  "departureTime": "08:00"
+  "claimedDistance": "32",
+  "date": "2026-10-13"
 }
 ```
 
 * `POST /api/validate`: the existing rules engine endpoint. The response shape is unchanged.
-* `POST /api/routes`: the full route details. For each leg, it returns the route options, which option is shortest and which is fastest, and any error. For the whole trip, it returns the combined routes, the shortest and longest total distance, and how the departure time was handled. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored here.
+* `POST /api/routes`: the full route details. For each leg, it returns the departure time used, the route options, which option is shortest and which is fastest, and any error. For the whole trip, it returns the combined routes, the shortest and longest total distance, and how the departure time was handled. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored here.
 
 ### Frontend Connection
 
-* The form has a `departureTime` field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects.
+* The origin and every stop except the final destination have a departure time field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects. The form warns if a stop's departure time isn't later than the previous one.
+* The request sends each point's `departureTime`, plus the origin's time as the top-level `departureTime`.
 * When the form's own checks pass, **Validate Mileage Claim** sends one request body (built in `frontend/src/api.ts`) to `/api/claims/validate`. If that passes, it sends the same body to `/api/validate` and `/api/routes`, and shows the distance check, per-leg reimbursable distances, and suggested routes.
 * The request body includes both the raw form values (`location`, `assignedOffice`) for claim validation and the resolved addresses (`address`, `assignedOfficeAddress`) for the rules engine and Google Routes. Each endpoint ignores the fields it doesn't use.
 * The frontend calls `http://localhost:3001` by default. Set `VITE_API_URL` in `frontend/.env` to use a different backend address.
@@ -161,6 +162,10 @@ These are minimal edits to code from `feature/trip-type-rules` so it can use rea
 * [ ] `runClaim.ts`: `runClaim()` is now async and awaits each `getRouteKms()` call. `ClaimInput` has optional `date` and `departureTime` fields, which are passed to every route lookup.
 * [ ] `server.ts`: loads `backend/.env`, awaits `runClaim()`, passes `date` and `departureTime` through, and adds `POST /api/routes`.
 * [ ] `package.json`: adds an `npm test` script. No new packages were added.
+
+Per-stop departure times (`feature/stop-departure-times-fix`), marked with a `[stop-times]` comment:
+
+* [ ] `runClaim.ts`: `ClaimPoint` has an optional `departureTime`. Each leg's Google lookups use the departure time of the point the leg starts from, and the home-to-assigned-office lookup uses the origin's time. Points without a time fall back to the claim's `departureTime`.
 
 Found while testing with real Google distances (rules engine logic, not changed):
 
@@ -301,7 +306,7 @@ curl -s -X POST http://localhost:3001/api/claims/validate \
   }'
 ```
 
-**Expected result:** `"valid": false`, with 6 errors (future date, missing departure time, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office).
+**Expected result:** `"valid": false`, with 6 errors (future date, missing origin departure time, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office).
 
 ## Data and Privacy
 

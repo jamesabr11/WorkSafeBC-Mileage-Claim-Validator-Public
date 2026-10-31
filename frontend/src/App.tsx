@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { get, useFieldArray, useForm } from "react-hook-form";
 import {
   LOCATION_TYPES,
@@ -88,6 +88,12 @@ export default function App() {
 
   const { fields, append, remove } = useFieldArray({ control, name: "route" });
   const count = fields.length;
+
+  // The last point is the final destination, which has no departure time.
+  // Clear any time left over from when it was a middle stop.
+  useEffect(() => {
+    if (count > 1) setValue(`route.${count - 1}.departureTime`, "");
+  }, [count, setValue]);
 
   // Re-checked on every change, using the same rules as before
   const values = watch();
@@ -202,13 +208,6 @@ export default function App() {
                 <FieldIssues issues={ issuesFor("date") } />
               </p>
 
-              {/* <p>
-                <label htmlFor="departure-time">Departure Time:</label>
-                <br />
-                <input type="time" id="departure-time" required { ...register("departureTime") } />
-                <FieldIssues issues={ issuesFor("departureTime") } />
-              </p> */}
-
               <p>
                 <label htmlFor="purpose">Business Purpose:</label>
                 <br />
@@ -229,10 +228,11 @@ export default function App() {
               {fields.map((field, index) => {
                 const label = pointLabel(index);
                 const point = values.route?.[index] ?? emptyPoint;
+                const isFinal = count > 1 && index === count - 1;
 
                 return (
                   <fieldset key={field.id}>
-                    <legend>{label}</legend>
+                    <legend>{label}{isFinal ? " (final destination)" : ""}</legend>
 
                     <p>
                       <label htmlFor={ `type-${index}` }>Location type:</label>
@@ -315,7 +315,9 @@ export default function App() {
                       </p>
                     )}
 
-                    {index === 0 || index < count - 1 ? (
+                    {isFinal ? (
+                      <p className="field-note">No departure time needed for the final destination.</p>
+                    ) : (
                       <p>
                         <label htmlFor={ `departure-time-${index}` }>Departure time:</label>
                         <br />
@@ -326,7 +328,7 @@ export default function App() {
                         />
                         <FieldIssues issues={ issuesFor(`route.${index}.departureTime`) } />
                       </p>
-                    ) : null}
+                    )}
 
                     {count > 1 && index > 0 && (
                       <button type="button" onClick={ () => remove(index) }>

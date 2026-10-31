@@ -14,10 +14,10 @@ export interface ClaimRequest {
   assignedOffice: string; // office id
   assignedOfficeAddress: string;
   date: string; // "YYYY-MM-DD"
-  departureTime: string; // "HH:mm", 24-hour
+  departureTime: string; // "HH:mm", 24-hour; the origin's departure time (trip start)
   purpose: string;
   claimedDistance: string;
-  route: { type: string; location: string; address: string }[];
+  route: { type: string; location: string; address: string; departureTime: string }[];
 }
 
 export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
@@ -27,13 +27,14 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
     assignedOffice: values.assignedOffice,
     assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
     date: values.date,
-    departureTime: values.departureTime,
+    departureTime: values.route[0]?.departureTime ?? "",
     purpose: values.purpose,
     claimedDistance: values.claimedDistance,
     route: values.route.map((point) => ({
       type: point.type,
       location: point.location,
       address: resolveLocation(point, values),
+      departureTime: point.departureTime,
     })),
   };
 }
@@ -77,6 +78,7 @@ export interface RouteOption {
 
 export interface TripLeg {
   label: string;
+  departure: { trafficAware: boolean; note: string };
   options: RouteOption[];
   shortestIndex: number | null;
   fastestIndex: number | null;

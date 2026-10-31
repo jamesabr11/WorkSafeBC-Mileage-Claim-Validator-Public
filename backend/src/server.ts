@@ -87,7 +87,7 @@ app.post("/api/validate", async (req, res) => {
 
 // [google-routes] added: full route details (up to 3 options per leg with
 // distance, travel time with/without traffic, and combined trip routes).
-// Same body shape as /api/validate: { route: [{ type, address }], date, departureTime }
+// Same body shape as /api/validate: { route: [{ type, address, departureTime }], date, departureTime }
 const MAX_ROUTE_POINTS = 9; // origin + 8 stops, matching the form's MAX_STOPS
 
 app.post("/api/routes", async (req, res) => {
@@ -100,10 +100,13 @@ app.post("/api/routes", async (req, res) => {
     res.status(400).json({ error: `route can have at most ${MAX_ROUTE_POINTS} points` });
     return;
   }
-  const points: TripPoint[] = b.route.map((p: { type?: unknown; address?: unknown }) => ({
-    type: String(p?.type ?? ""),
-    address: String(p?.address ?? ""),
-  }));
+  const points: TripPoint[] = b.route.map(
+    (p: { type?: unknown; address?: unknown; departureTime?: unknown }) => ({
+      type: String(p?.type ?? ""),
+      address: String(p?.address ?? ""),
+      departureTime: p?.departureTime === undefined ? undefined : String(p.departureTime),
+    }),
+  );
   res.json(
     await getTripRoutes(points, {
       date: b.date === undefined ? undefined : String(b.date),

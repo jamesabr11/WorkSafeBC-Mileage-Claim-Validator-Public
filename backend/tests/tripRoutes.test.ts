@@ -50,6 +50,23 @@ test("trip with a stop returns each leg and combined routes (mock mode)", async 
   assert.equal(trip.departure.trafficAware, true);
 });
 
+test("each leg uses the departure time of the point it starts from", async () => {
+  const trip = await getTripRoutes(
+    [
+      { type: "home", address: "Home", departureTime: "08:00" },
+      { type: "non-worksafebc", address: "Client site", departureTime: "10:30" },
+      { type: "non-assigned-office", address: "Burnaby office", departureTime: "" },
+      { type: "home", address: "Home" },
+    ],
+    { date: "2026-10-13", departureTime: "07:00" },
+  );
+  const times = trip.legs.map((l) => l.departure.sentToGoogleLocal?.slice(11));
+  // The third leg's point has no time, so it falls back to the trip's 07:00
+  assert.deepEqual(times, ["08:00", "10:30", "07:00"]);
+  assert.equal(trip.departure.sentToGoogleLocal?.slice(11), "08:00");
+  assert.match(trip.legs[1].departure.note, /at 10:30/);
+});
+
 test("rules engine gives the same results as with the original stub (mock mode)", async () => {
   const report = await runClaim({
     route: [

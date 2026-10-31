@@ -11,6 +11,7 @@ const locationTypeEnum = z.enum([
 const routePointSchema = z.object({
   type: locationTypeEnum,
   location: z.string(),
+  departureTime: z.string().optional(), // "HH:mm", 24-hour; not needed for the final destination
 });
 
 export const claimSchema = z.object({
@@ -18,7 +19,7 @@ export const claimSchema = z.object({
   homeAddress: z.string(),
   assignedOffice: z.string(),
   date: z.string(),
-  departureTime: z.string().optional(), // "HH:mm", 24-hour
+  departureTime: z.string().optional(), // "HH:mm", 24-hour; used for the origin if it has none
   purpose: z.string(),
   route: z.array(routePointSchema),
   claimedDistance: z.union([z.string(), z.number()]),
