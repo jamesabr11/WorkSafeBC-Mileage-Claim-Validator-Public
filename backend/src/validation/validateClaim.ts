@@ -139,12 +139,15 @@ export function validateClaim(claim: Claim): ValidationResult {
   }
 
   // Route point validation
+  let previousDeparture: { label: string; time: string } | null = null;
+
   points.forEach((point, i) => {
     const label = pointLabel(i);
 
     // Departure time (error) for every point the employee left, i.e. all but
     // the final destination. The form's time input gives "HH:mm" in 24-hour
     // form. A claim-level departureTime still counts for the origin.
+    // Each departure must be later than the one before it.
     if (i === 0 || i < points.length - 1) {
       const departureTime =
         point.departureTime?.trim() || (i === 0 ? claim.departureTime?.trim() ?? "" : "");
@@ -154,12 +157,23 @@ export function validateClaim(claim: Claim): ValidationResult {
           field: `route.${i}.departureTime`,
           message: `${label}: Please enter the departure time.`,
         });
+        previousDeparture = null;
       } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) {
         errors.push({
           level: "error",
           field: `route.${i}.departureTime`,
           message: `${label}: Please enter the departure time as hours and minutes, for example 08:30.`,
         });
+        previousDeparture = null;
+      } else {
+        if (previousDeparture && departureTime <= previousDeparture.time) {
+          errors.push({
+            level: "error",
+            field: `route.${i}.departureTime`,
+            message: `${label}: The departure time must be later than the departure time from ${previousDeparture.label} (${previousDeparture.time}).`,
+          });
+        }
+        previousDeparture = { label, time: departureTime };
       }
     }
 

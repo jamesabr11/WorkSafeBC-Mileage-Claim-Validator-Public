@@ -149,9 +149,9 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
         add("error", `route.${i}.departureTime`, "Please enter your departure time.", label);
       } else if (i > 0 && points[i - 1].departureTime && point.departureTime <= points[i - 1].departureTime) {
         add(
-          "warning",
+          "error",
           `route.${i}.departureTime`,
-          `This is not later than the departure time from ${pointLabel(i - 1)} (${points[i - 1].departureTime}). Please check both times.`,
+          `The departure time must be later than the departure time from ${pointLabel(i - 1)} (${points[i - 1].departureTime}).`,
           label
         );
       }

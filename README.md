@@ -148,7 +148,7 @@ Both endpoints take the same request body. `date` and the departure times are op
 
 ### Frontend Connection
 
-* The origin and every stop except the final destination have a departure time field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects. The form warns if a stop's departure time isn't later than the previous one.
+* The origin and every stop except the final destination have a departure time field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects. A stop's departure time must be later than the previous one; the form and the backend validation both reject it otherwise.
 * The request sends each point's `departureTime`, plus the origin's time as the top-level `departureTime`.
 * When the form's own checks pass, **Validate Mileage Claim** sends one request body (built in `frontend/src/api.ts`) to `/api/claims/validate`. If that passes, it sends the same body to `/api/validate` and `/api/routes`, and shows the distance check, per-leg reimbursable distances, and suggested routes.
 * The request body includes both the raw form values (`location`, `assignedOffice`) for claim validation and the resolved addresses (`address`, `assignedOfficeAddress`) for the rules engine and Google Routes. Each endpoint ignores the fields it doesn't use.

@@ -70,6 +70,29 @@ describe("validateClaim", () => {
     expect(departureErrors(claim)).toHaveLength(0);
   });
 
+  it("rejects a stop departure time that isn't later than the previous one", () => {
+    const claim = (stopTime: string): Claim => ({
+      ...validClaim,
+      route: [
+        { type: "home", location: "", departureTime: "08:00" },
+        { type: "non-worksafebc", location: "10362 King George Blvd, Surrey, BC", departureTime: stopTime },
+        { type: "assigned-office", location: "" },
+      ],
+    });
+
+    for (const stopTime of ["07:30", "08:00"]) {
+      expect(departureErrors(claim(stopTime))).toEqual([
+        expect.objectContaining({
+          level: "error",
+          field: "route.1.departureTime",
+          message:
+            "Stop 1: The departure time must be later than the departure time from Origin (08:00).",
+        }),
+      ]);
+    }
+    expect(departureErrors(claim("08:01"))).toHaveLength(0);
+  });
+
   it("still accepts a claim-level departure time for the origin", () => {
     const claim: Claim = { ...withOriginTime(undefined), departureTime: "08:00" };
     expect(departureErrors(claim)).toHaveLength(0);
