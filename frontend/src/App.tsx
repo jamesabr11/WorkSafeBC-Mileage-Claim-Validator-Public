@@ -350,7 +350,7 @@ export default function App() {
               </p>
 
               <p>
-                <label htmlFor="claimed-distance">Claimed Distance (km):</label>
+                <label htmlFor="claimed-distance">Reimbursable Distance Claimed (km):</label>
                 <br />
                 <input
                   type="number"
@@ -362,6 +362,21 @@ export default function App() {
                   { ...register("claimedDistance") }
                 />
                 <FieldIssues issues={ issuesFor("claimedDistance") } />
+              </p>
+
+              <p>
+                <label htmlFor="odometer">Distance Driven per Odometer (km):</label>
+                <br />
+                <input
+                  type="number"
+                  id="odometer"
+                  min="0"
+                  step="0.1"
+                  placeholder="Enter the distance shown on your odometer for this trip"
+                  required
+                  { ...register("odometer") }
+                />
+                <FieldIssues issues={ issuesFor("odometer") } />
               </p>
             </fieldset>
 

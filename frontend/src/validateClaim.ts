@@ -37,6 +37,7 @@ export interface ClaimFormValues {
   purpose: string;
   route: RoutePoint[];
   claimedDistance: string;
+  odometer: string;
 }
 
 // Where an issue belongs: a top-level field, a field on one stop
@@ -98,6 +99,7 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
   const purpose = claim.purpose.trim();
   const points = claim.route ?? [];
   const claimed = parseFloat(claim.claimedDistance);
+  const driven = parseFloat(claim.odometer)
 
   // --------------------------------------------------------------
   // Warning / Error Messages
@@ -133,12 +135,23 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
     add("error", "route", "A trip needs at least two stops: where it starts and where it goes.");
   }
 
+  // Reimbursable distance claimed
+
   if (Number.isNaN(claimed) || claimed <= 0) {
-    add("error", "claimedDistance", "Please enter your claimed trip distance, must be greater than 0 km.");
-  } else if (claimed > 850) {
-    add("warning", "claimedDistance", "This distance is over 850 km. Claims this long may need additional approval.");
+    add("error", "claimedDistance", "Please enter the distance you are claiming for reimbursement. It must be greater than 0 km.");
   }
-  
+
+  // Distance driven (odometer)
+  if (Number.isNaN(driven) || driven <= 0) {
+    add("error", "odometer", "Please enter the distance driven shown on your odometer. It must be greater than 0 km.");
+  } else if (driven > 850) {
+    add("warning", "odometer", "This distance is over 850 km. Claims this long may need additional approval.");
+  }
+
+  // Reimbursement can't exceed what was driven
+  if (!Number.isNaN(claimed) && !Number.isNaN(driven) && claimed > driven) {
+    add("warning", "claimedDistance", "The reimbursable distance is more than the distance driven. Please check both numbers.");
+  }
 
   points.forEach((point, i) => {
     const label = pointLabel(i);
