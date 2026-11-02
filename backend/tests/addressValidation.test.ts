@@ -62,6 +62,18 @@ test("possibleNextAction decides the verdict when Google sends it", () => {
   assert.equal(verdictFor("FIX"), "FIX");
 });
 
+test("ACCEPT from Google becomes CONFIRM when Google changed or couldn't confirm parts", () => {
+  for (const flag of [
+    "hasInferredComponents",
+    "hasReplacedComponents",
+    "hasSpellCorrectedComponents",
+    "hasUnconfirmedComponents",
+  ]) {
+    const verdict = { ...CLEAN.verdict, [flag]: true };
+    assert.equal(toAddressResult("x", { verdict }).verdict, "CONFIRM", flag);
+  }
+});
+
 test("without possibleNextAction, a clean premise or sub-premise match is ACCEPT", () => {
   assert.equal(toAddressResult("x", withoutAction({})).verdict, "ACCEPT");
   assert.equal(toAddressResult("x", withoutAction({ validationGranularity: "SUB_PREMISE" })).verdict, "ACCEPT");

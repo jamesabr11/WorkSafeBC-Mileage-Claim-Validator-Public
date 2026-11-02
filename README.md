@@ -226,7 +226,7 @@ To work locally without a key, set `ADDRESS_VALIDATION_MODE=mock`. This is separ
 | `null` with `error` | The key isn't set, Google couldn't be reached, or Google returned an error | The reason. Click **Validate Mileage Claim** to retry |
 | `null` with no `error` | Mock mode (`ADDRESS_VALIDATION_MODE=mock`) | A note that addresses weren't verified. The check continues |
 
-The verdict comes from Google's `possibleNextAction`. That field is in Preview, so when it's absent the verdict comes from Google's published logic for the other response fields. In that case, only an address validated to `PREMISE` or `SUB_PREMISE` can be `ACCEPT`; anything less specific, such as `BLOCK`, is `CONFIRM`.
+The verdict comes from Google's `possibleNextAction`, except that an `ACCEPT` becomes `CONFIRM` when Google added, replaced, or respelled parts of the address, or couldn't confirm them. That field is in Preview, so when it's absent the verdict comes from Google's published logic for the other response fields. In that case, only an address validated to `PREMISE` or `SUB_PREMISE` can be `ACCEPT`; anything less specific, such as `BLOCK`, is `CONFIRM`.
 
 ## Project Structure
 

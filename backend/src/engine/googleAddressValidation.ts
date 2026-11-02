@@ -71,12 +71,23 @@ export function addressValidationMode(): "google" | "mock" {
   return mode === "mock" && process.env.NODE_ENV !== "production" ? "mock" : "google";
 }
 
+// Google changed the address or couldn't confirm part of it
+const needsReview = (verdict: NonNullable<GoogleResult["verdict"]>) =>
+  Boolean(
+    verdict.hasUnconfirmedComponents ||
+      verdict.hasInferredComponents ||
+      verdict.hasReplacedComponents ||
+      verdict.hasSpellCorrectedComponents,
+  );
+
 // Google's published logic. possibleNextAction is a Preview field, so this
-// works from the other fields when it's absent.
+// works from the other fields when it's absent. Google can send ACCEPT for an
+// address it corrected, so the employee still reviews those.
 function chooseVerdict(result: GoogleResult): AddressVerdict {
   const verdict = result.verdict ?? {};
   const address = result.address ?? {};
   const action = NEXT_ACTIONS[verdict.possibleNextAction ?? ""];
+  if (action === "ACCEPT" && needsReview(verdict)) return "CONFIRM";
   if (action) return action;
 
   const granularity = verdict.validationGranularity;
@@ -93,10 +104,7 @@ function chooseVerdict(result: GoogleResult): AddressVerdict {
   }
   if (
     !verdict.addressComplete ||
-    verdict.hasUnconfirmedComponents ||
-    verdict.hasInferredComponents ||
-    verdict.hasReplacedComponents ||
-    verdict.hasSpellCorrectedComponents ||
+    needsReview(verdict) ||
     (granularity !== "PREMISE" && granularity !== "SUB_PREMISE") // BLOCK, ROUTE, and anything newer
   ) {
     return "CONFIRM";
