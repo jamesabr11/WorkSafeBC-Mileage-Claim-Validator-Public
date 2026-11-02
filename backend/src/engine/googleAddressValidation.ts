@@ -1,0 +1,176 @@
+// Google Address Validation API client: ACCEPT / CONFIRM / FIX for an address.
+//
+// Uses the same settings as Google Routes (backend/.env): GOOGLE_MAPS_API_KEY
+// must also allow the Address Validation API, and ROUTES_MODE=mock turns both
+// off. Mock mode returns no verdict rather than a made-up ACCEPT.
+
+import { routesMode } from "./googleRoutes";
+
+const VALIDATE_URL = "https://addressvalidation.googleapis.com/v1:validateAddress";
+const REQUEST_TIMEOUT_MS = 10_000;
+const CHECK_FAILED = "Google couldn't check this address right now. Please try again.";
+
+export type AddressVerdict = "ACCEPT" | "CONFIRM" | "FIX";
+
+export interface AddressResult {
+  input: string;
+  verdict: AddressVerdict | null; // null when the address wasn't checked
+  standardizedAddress: string | null;
+  incomplete: boolean; // parts are missing or couldn't be read
+  corrected: boolean; // Google added, replaced, or respelled parts
+  uncertain: boolean; // parts couldn't be confirmed
+  reasons: string[]; // plain-language, for the review screen
+  error: string | null; // plain-language reason when verdict is null
+}
+
+export interface AddressCheck {
+  source: "google" | "mock";
+  results: AddressResult[]; // same order as the addresses sent
+}
+
+interface GoogleComponent {
+  confirmationLevel?: string;
+}
+
+interface GoogleResult {
+  verdict?: {
+    validationGranularity?: string;
+    addressComplete?: boolean;
+    hasUnconfirmedComponents?: boolean;
+    hasInferredComponents?: boolean;
+    hasReplacedComponents?: boolean;
+    hasSpellCorrectedComponents?: boolean;
+    possibleNextAction?: string;
+  };
+  address?: {
+    formattedAddress?: string;
+    addressComponents?: GoogleComponent[];
+    missingComponentTypes?: string[];
+    unresolvedTokens?: string[];
+  };
+}
+
+interface GoogleResponse {
+  result?: GoogleResult;
+  error?: { message?: string; status?: string };
+}
+
+const NEXT_ACTIONS: Record<string, AddressVerdict> = {
+  ACCEPT: "ACCEPT",
+  CONFIRM: "CONFIRM",
+  CONFIRM_ADD_SUBPREMISES: "CONFIRM",
+  FIX: "FIX",
+};
+
+const label = (componentType: string) => componentType.replace(/_/g, " ");
+
+// Google's published logic. possibleNextAction is a Preview field, so this
+// works from the other fields when it's absent.
+function chooseVerdict(result: GoogleResult): AddressVerdict {
+  const verdict = result.verdict ?? {};
+  const address = result.address ?? {};
+  const action = NEXT_ACTIONS[verdict.possibleNextAction ?? ""];
+  if (action) return action;
+
+  const granularity = verdict.validationGranularity;
+  const missing = address.missingComponentTypes ?? [];
+  if (
+    !granularity ||
+    granularity === "OTHER" ||
+    granularity === "GRANULARITY_UNSPECIFIED" ||
+    missing.some((type) => type !== "subpremise") ||
+    (address.unresolvedTokens ?? []).length > 0 ||
+    address.addressComponents?.some((c) => c.confirmationLevel === "UNCONFIRMED_AND_SUSPICIOUS")
+  ) {
+    return "FIX";
+  }
+  if (
+    !verdict.addressComplete ||
+    verdict.hasUnconfirmedComponents ||
+    verdict.hasInferredComponents ||
+    verdict.hasReplacedComponents ||
+    verdict.hasSpellCorrectedComponents ||
+    granularity === "ROUTE" ||
+    granularity === "PREMISE_PROXIMITY"
+  ) {
+    return "CONFIRM";
+  }
+  return "ACCEPT";
+}
+
+export function toAddressResult(input: string, result: GoogleResult): AddressResult {
+  const verdict = result.verdict ?? {};
+  const address = result.address ?? {};
+  const missing = address.missingComponentTypes ?? [];
+  const unresolved = address.unresolvedTokens ?? [];
+  const corrected = Boolean(
+    verdict.hasInferredComponents || verdict.hasReplacedComponents || verdict.hasSpellCorrectedComponents,
+  );
+  const uncertain = Boolean(verdict.hasUnconfirmedComponents);
+
+  const reasons: string[] = [];
+  if (missing.length > 0) reasons.push(`Missing: ${missing.map(label).join(", ")}.`);
+  if (unresolved.length > 0) reasons.push(`Not recognized: ${unresolved.join(", ")}.`);
+  if (corrected) reasons.push("Google added or corrected parts of this address.");
+  if (uncertain) reasons.push("Google couldn't confirm every part of this address.");
+
+  return {
+    input,
+    verdict: chooseVerdict(result),
+    standardizedAddress: address.formattedAddress ?? null,
+    incomplete: !verdict.addressComplete || missing.length > 0 || unresolved.length > 0,
+    corrected,
+    uncertain,
+    reasons,
+    error: null,
+  };
+}
+
+const notChecked = (input: string, error: string | null): AddressResult => ({
+  input,
+  verdict: null,
+  standardizedAddress: null,
+  incomplete: false,
+  corrected: false,
+  uncertain: false,
+  reasons: [],
+  error,
+});
+
+// Never throws, so one bad address can't fail the others. Google's error
+// details stay in the server log: they can name the Cloud project.
+async function validateOne(input: string, regionCode: string): Promise<AddressResult> {
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) {
+    console.error("Address Validation: GOOGLE_MAPS_API_KEY isn't set");
+    return notChecked(input, "Address checking isn't set up on the server.");
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(VALIDATE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
+      body: JSON.stringify({ address: { regionCode, addressLines: [input] } }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error(`Address Validation: couldn't reach Google: ${(err as Error).message}`);
+    return notChecked(input, CHECK_FAILED);
+  }
+
+  const data = (await res.json().catch(() => ({}))) as GoogleResponse;
+  if (!res.ok || !data.result?.verdict) {
+    console.error(`Address Validation: HTTP ${res.status}: ${data.error?.message ?? "no verdict in response"}`);
+    return notChecked(input, CHECK_FAILED);
+  }
+  return toAddressResult(input, data.result);
+}
+
+export async function validateAddresses(addresses: string[], regionCode = "CA"): Promise<AddressCheck> {
+  const source = routesMode();
+  if (source === "mock") {
+    return { source, results: addresses.map((input) => notChecked(input, null)) };
+  }
+  return { source, results: await Promise.all(addresses.map((a) => validateOne(a, regionCode))) };
+}
