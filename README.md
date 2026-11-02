@@ -121,7 +121,7 @@ This branch replaces the backend's fake route distances (`routeStub.ts`) with th
 ### Setup
 
 1. Create a Google Cloud project with billing, enable the **Routes API**, and create an API key restricted to the Routes API. Set a daily quota cap on the Routes API to prevent unexpected charges.
-2. Copy `backend/.env.example` to `backend/.env` and set `GOOGLE_MAPS_API_KEY`. The `.env` file is ignored by git and must never be committed.
+2. Copy `backend/.env.example` to `backend/.env` and set `GOOGLE_MAPS_API_KEY`. This key is only for the Routes API; address checks use their own key (see [Address Verification](#address-verification)). The `.env` file is ignored by git and must never be committed.
 3. From `backend/`, run `npm install`, then `npm run dev`. The console shows whether routes are coming from `google` or `mock`.
 4. Run `npm test` to run the backend tests. They use mocked Google responses and don't need a key.
 
@@ -150,7 +150,7 @@ Both endpoints take the same request body. `date` and the departure times are op
 
 * The origin and every stop except the final destination have a departure time field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects. A stop's departure time must be later than the previous one; the form and the backend validation both reject it otherwise.
 * The request sends each point's `departureTime`, plus the origin's time as the top-level `departureTime`.
-* When the form's own checks pass, **Validate Mileage Claim** sends one request body (built in `frontend/src/api.ts`) to `/api/claims/validate`. If that passes, it sends the same body to `/api/validate` and `/api/routes`, and shows the distance check, per-leg reimbursable distances, and suggested routes.
+* When the form's own checks pass, **Validate Mileage Claim** checks typed addresses first (see [Address Verification](#address-verification)). It then sends one request body (built in `frontend/src/api.ts`) to `/api/claims/validate`. If that passes, it sends the same body to `/api/validate` and `/api/routes`, and shows the distance check, per-leg reimbursable distances, and suggested routes.
 * The request body includes both the raw form values (`location`, `assignedOffice`) for claim validation and the resolved addresses (`address`, `assignedOfficeAddress`) for the rules engine and Google Routes. Each endpoint ignores the fields it doesn't use.
 * The frontend calls `http://localhost:3001` by default. Set `VITE_API_URL` in `frontend/.env` to use a different backend address.
 
@@ -186,6 +186,47 @@ Found while testing with real Google distances (rules engine logic, not changed)
 * Should ferry crossings count as driven distance?
 * Should the return leg of a round trip be calculated separately?
 * The worked examples list home to the Surrey office as both 29.5 km and 19.5 km (Example 10). Which is correct? Example 3 also labels the Abbotsford distance as "Burnaby", Example 6 uses a Burnaby street address for the travel terminal, and Example 10 lists 52.9 km for two different legs.
+
+## Address Verification
+
+**Validate Mileage Claim** checks typed addresses with the Google Address Validation API before claim validation and route calculations run. The code is in `backend/src/engine/googleAddressValidation.ts`.
+
+### Setup
+
+Each Google API has its own key in `backend/.env`. Neither falls back to the other's key.
+
+| Variable | Used for | Restrict the key in Google Cloud to |
+| --- | --- | --- |
+| `GOOGLE_MAPS_API_KEY` | Google Routes (`googleRoutes.ts`) | Routes API |
+| `GOOGLE_ADDRESS_VALIDATION_API_KEY` | Address checks (`googleAddressValidation.ts`) | Address Validation API |
+
+1. Enable the **Address Validation API** in Google Cloud, create a second API key restricted to it, and set a daily quota cap.
+2. Set `GOOGLE_ADDRESS_VALIDATION_API_KEY` in `backend/.env`.
+3. Restart the backend.
+
+Claims stop at the address step until this key is set and allowed to call the API. The failure reason is in the backend console.
+
+To work locally without a key, set `ADDRESS_VALIDATION_MODE=mock`. This is separate from `ROUTES_MODE`, and it's ignored when `NODE_ENV=production`, so unverified addresses can't pass in a real deployment.
+
+### What Gets Checked
+
+* The home address, even when it isn't on the route, because the commute rules use it.
+* Non-WorkSafeBC locations.
+* WorkSafeBC offices (a fixed list) and travel terminals (entered by name) aren't checked.
+
+### Results
+
+`POST /api/addresses/validate` takes `{ "addresses": ["..."], "regionCode": "CA" }`, with up to 10 addresses. `regionCode` is optional and defaults to `CA`. Each result has a `verdict`, a `standardizedAddress`, `incomplete`, `corrected`, and `uncertain` flags, plain-language `reasons`, and an `error`. Results are in the same order as the addresses sent.
+
+| Verdict | Meaning | What the employee sees |
+| --- | --- | --- |
+| `ACCEPT` | Nothing needs review | Nothing. The check continues with the address as typed |
+| `CONFIRM` | Google corrected something or couldn't confirm every part | The suggested address, with **Use suggested address** and **Keep what I entered** |
+| `FIX` | Parts are missing or wrong | A request to correct the address in the form |
+| `null` with `error` | The key isn't set, Google couldn't be reached, or Google returned an error | The reason. Click **Validate Mileage Claim** to retry |
+| `null` with no `error` | Mock mode (`ADDRESS_VALIDATION_MODE=mock`) | A note that addresses weren't verified. The check continues |
+
+The verdict comes from Google's `possibleNextAction`. That field is in Preview, so when it's absent the verdict comes from Google's published logic for the other response fields. In that case, only an address validated to `PREMISE` or `SUB_PREMISE` can be `ACCEPT`; anything less specific, such as `BLOCK`, is `CONFIRM`.
 
 ## Project Structure
 
@@ -270,6 +311,7 @@ The server runs at `http://localhost:3001`. Keep it running and open a second te
 | Endpoint | What it does |
 |---|---|
 | `GET /api/health` | Health check |
+| `POST /api/addresses/validate` | Checks addresses with Google: ACCEPT, CONFIRM, or FIX |
 | `POST /api/claims/validate` | Checks the form's fields for missing or invalid information |
 | `POST /api/validate` | Runs the rules engine with Google distances |
 | `POST /api/routes` | Returns Google route options for each leg |

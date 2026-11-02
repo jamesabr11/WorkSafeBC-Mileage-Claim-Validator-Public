@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { toAddressResult, validateAddresses } from "../src/engine/googleAddressValidation";
+import {
+  addressValidationMode,
+  toAddressResult,
+  validateAddresses,
+} from "../src/engine/googleAddressValidation";
+import { clearRouteCache, getRouteOptions, routesMode } from "../src/engine/googleRoutes";
 import { addressValidationSchema } from "../src/validation/claimSchema";
 
 const realFetch = globalThis.fetch;
@@ -35,8 +40,11 @@ const withoutAction = (verdict: object, address: object = {}) => ({
 });
 
 beforeEach(() => {
-  process.env.GOOGLE_MAPS_API_KEY = "test-key";
+  process.env.GOOGLE_ADDRESS_VALIDATION_API_KEY = "address-test-key";
+  process.env.GOOGLE_MAPS_API_KEY = "routes-test-key";
+  delete process.env.ADDRESS_VALIDATION_MODE;
   delete process.env.ROUTES_MODE;
+  delete process.env.NODE_ENV;
   console.error = () => {};
 });
 
@@ -54,8 +62,14 @@ test("possibleNextAction decides the verdict when Google sends it", () => {
   assert.equal(verdictFor("FIX"), "FIX");
 });
 
-test("without possibleNextAction, a clean premise match is ACCEPT", () => {
+test("without possibleNextAction, a clean premise or sub-premise match is ACCEPT", () => {
   assert.equal(toAddressResult("x", withoutAction({})).verdict, "ACCEPT");
+  assert.equal(toAddressResult("x", withoutAction({ validationGranularity: "SUB_PREMISE" })).verdict, "ACCEPT");
+});
+
+test("an unspecified possibleNextAction uses the same fallback, so BLOCK isn't accepted", () => {
+  const verdict = { validationGranularity: "BLOCK", possibleNextAction: "POSSIBLE_NEXT_ACTION_UNSPECIFIED" };
+  assert.equal(toAddressResult("x", withoutAction(verdict)).verdict, "CONFIRM");
 });
 
 test("without possibleNextAction, corrected or uncertain addresses are CONFIRM", () => {
@@ -64,8 +78,10 @@ test("without possibleNextAction, corrected or uncertain addresses are CONFIRM",
     { hasReplacedComponents: true },
     { hasSpellCorrectedComponents: true },
     { hasUnconfirmedComponents: true },
+    { validationGranularity: "BLOCK" },
     { validationGranularity: "ROUTE" },
     { validationGranularity: "PREMISE_PROXIMITY" },
+    { validationGranularity: "SOME_FUTURE_LEVEL" },
     { addressComplete: false },
   ]) {
     assert.equal(toAddressResult("x", withoutAction(verdict)).verdict, "CONFIRM", JSON.stringify(verdict));
@@ -127,9 +143,21 @@ test("sends one request per address, in Canada by default, with the key in a hea
   assert.deepEqual(check.results.map((r) => r.input), ["1 A St", "2 B St"]);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].url, "https://addressvalidation.googleapis.com/v1:validateAddress");
-  assert.equal(calls[0].headers["X-Goog-Api-Key"], "test-key");
+  assert.equal(calls[0].headers["X-Goog-Api-Key"], "address-test-key");
   assert.ok(!calls[0].url.includes("test-key"));
   assert.deepEqual(calls[0].body, { address: { regionCode: "CA", addressLines: ["1 A St"] } });
+});
+
+test("Routes keeps using GOOGLE_MAPS_API_KEY, not the Address Validation key", async () => {
+  clearRouteCache();
+  let keyUsed: string | undefined;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    keyUsed = (init.headers as Record<string, string>)["X-Goog-Api-Key"];
+    return new Response(JSON.stringify({ routes: [{ distanceMeters: 1000, duration: "60s" }] }), { status: 200 });
+  }) as typeof fetch;
+
+  await getRouteOptions("1 A St", "2 B St", {});
+  assert.equal(keyUsed, "routes-test-key");
 });
 
 test("one failed address doesn't affect the others, and Google's details stay private", async () => {
@@ -158,25 +186,63 @@ test("a network failure or a response with no verdict returns an error, not a ve
   assert.ok(result.error);
 });
 
-test("a missing key in google mode returns an error without calling Google", async () => {
-  delete process.env.GOOGLE_MAPS_API_KEY;
-  process.env.ROUTES_MODE = "google";
+test("a missing key returns a safe error and doesn't fall back to the Routes key", async () => {
+  delete process.env.GOOGLE_ADDRESS_VALIDATION_API_KEY;
   const calls = stubFetch(() => ({ status: 200, payload: { result: CLEAN } }));
 
-  const [result] = (await validateAddresses(["a"])).results;
+  const check = await validateAddresses(["a"]);
+  const [result] = check.results;
+  assert.equal(check.source, "google"); // "mock" would let the claim continue
   assert.equal(result.verdict, null);
   assert.match(String(result.error), /isn't set up/);
+  assert.ok(!JSON.stringify(check).includes("routes-test-key"));
   assert.equal(calls.length, 0);
 });
 
 test("mock mode gives no verdict rather than a false ACCEPT, and doesn't call Google", async () => {
-  process.env.ROUTES_MODE = "mock";
+  process.env.ADDRESS_VALIDATION_MODE = "mock";
   const calls = stubFetch(() => ({ status: 200, payload: { result: CLEAN } }));
 
   const check = await validateAddresses(["a"]);
   assert.equal(check.source, "mock");
   assert.equal(check.results[0].verdict, null);
+  assert.equal(check.results[0].error, null);
   assert.equal(calls.length, 0);
+});
+
+test("each service's mock mode is independent of the other", () => {
+  process.env.ROUTES_MODE = "mock";
+  assert.equal(routesMode(), "mock");
+  assert.equal(addressValidationMode(), "google");
+
+  process.env.ROUTES_MODE = "google";
+  process.env.ADDRESS_VALIDATION_MODE = "mock";
+  assert.equal(routesMode(), "google");
+  assert.equal(addressValidationMode(), "mock");
+});
+
+test("Routes mock mode doesn't stop addresses being checked with Google", async () => {
+  process.env.ROUTES_MODE = "mock";
+  const calls = stubFetch(() => ({ status: 200, payload: { result: CLEAN } }));
+
+  const check = await validateAddresses(["a"]);
+  assert.equal(check.source, "google");
+  assert.equal(check.results[0].verdict, "ACCEPT");
+  assert.equal(calls.length, 1);
+});
+
+test("mock mode only turns on when asked for, and never in production", () => {
+  delete process.env.GOOGLE_ADDRESS_VALIDATION_API_KEY;
+  delete process.env.GOOGLE_MAPS_API_KEY;
+  assert.equal(routesMode(), "mock"); // Routes falls back to mock with no key
+  assert.equal(addressValidationMode(), "google"); // addresses don't
+
+  process.env.ADDRESS_VALIDATION_MODE = "typo";
+  assert.equal(addressValidationMode(), "google");
+
+  process.env.ADDRESS_VALIDATION_MODE = "mock";
+  process.env.NODE_ENV = "production";
+  assert.equal(addressValidationMode(), "google");
 });
 
 test("the request schema defaults to Canada and rejects bad input", () => {

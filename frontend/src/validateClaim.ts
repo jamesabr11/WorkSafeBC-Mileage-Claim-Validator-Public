@@ -82,6 +82,39 @@ export function resolveLocation(
   }
 }
 
+export type AddressField = "homeAddress" | `route.${number}.location`;
+
+// One distinct address and every form field that holds it
+export interface AddressTarget {
+  address: string;
+  fields: AddressField[];
+  labels: string[]; // for example "Home address" or "Stop 1"
+}
+
+// The typed addresses Google should check. The home address counts even when
+// it isn't on the route, because the commute rules use it. WorkSafeBC offices
+// come from a fixed list, and terminals are entered by name, not street address.
+export function addressesToVerify(
+  claim: Pick<ClaimFormValues, "homeAddress" | "route">
+): AddressTarget[] {
+  const targets = new Map<string, AddressTarget>();
+  const add = (text: string, field: AddressField, label: string) => {
+    const address = text.trim();
+    if (!address) return;
+    const key = address.toLowerCase();
+    const target = targets.get(key) ?? { address, fields: [], labels: [] };
+    target.fields.push(field);
+    target.labels.push(label);
+    targets.set(key, target);
+  };
+
+  add(claim.homeAddress, "homeAddress", "Home address");
+  claim.route.forEach((point, i) => {
+    if (point.type === "non-worksafebc") add(point.location, `route.${i}.location`, pointLabel(i));
+  });
+  return [...targets.values()];
+}
+
 export function validateClaim(claim: ClaimFormValues): Issue[] {
   const issues: Issue[] = [];
   const add = (

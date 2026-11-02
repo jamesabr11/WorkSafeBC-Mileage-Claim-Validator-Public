@@ -92,7 +92,21 @@ export interface TripRoutes {
   combinedRoutes: { legChoices: number[]; distanceKm: number; durationMinutes: number }[];
 }
 
-async function post<T>(path: string, body: ClaimRequest): Promise<T> {
+// POST /api/addresses/validate
+export interface AddressResult {
+  input: string;
+  verdict: "ACCEPT" | "CONFIRM" | "FIX" | null; // null when the address wasn't checked
+  standardizedAddress: string | null;
+  reasons: string[];
+  error: string | null;
+}
+
+export interface AddressCheck {
+  source: "google" | "mock";
+  results: AddressResult[]; // same order as the addresses sent
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -111,6 +125,8 @@ async function post<T>(path: string, body: ClaimRequest): Promise<T> {
   return data as T;
 }
 
+export const checkAddresses = (addresses: string[]) =>
+  post<AddressCheck>("/api/addresses/validate", { addresses });
 export const checkClaim = (body: ClaimRequest) => post<ClaimCheck>("/api/claims/validate", body);
 export const runRules = (body: ClaimRequest) => post<ClaimReport>("/api/validate", body);
 export const getRoutes = (body: ClaimRequest) => post<TripRoutes>("/api/routes", body);

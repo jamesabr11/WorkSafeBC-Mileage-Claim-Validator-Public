@@ -1,10 +1,12 @@
 // Google Address Validation API client: ACCEPT / CONFIRM / FIX for an address.
 //
-// Uses the same settings as Google Routes (backend/.env): GOOGLE_MAPS_API_KEY
-// must also allow the Address Validation API, and ROUTES_MODE=mock turns both
-// off. Mock mode returns no verdict rather than a made-up ACCEPT.
-
-import { routesMode } from "./googleRoutes";
+// Settings are separate from Google Routes (backend/.env):
+//   GOOGLE_ADDRESS_VALIDATION_API_KEY  server-side key restricted to this API
+//   ADDRESS_VALIDATION_MODE            "mock" turns checks off for local work
+//
+// A missing key is an error, never mock mode, so a forgotten setting can't let
+// unverified addresses through. Mock mode returns no verdict rather than a
+// made-up ACCEPT, and is ignored when NODE_ENV=production.
 
 const VALIDATE_URL = "https://addressvalidation.googleapis.com/v1:validateAddress";
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -64,6 +66,11 @@ const NEXT_ACTIONS: Record<string, AddressVerdict> = {
 
 const label = (componentType: string) => componentType.replace(/_/g, " ");
 
+export function addressValidationMode(): "google" | "mock" {
+  const mode = process.env.ADDRESS_VALIDATION_MODE?.trim().toLowerCase();
+  return mode === "mock" && process.env.NODE_ENV !== "production" ? "mock" : "google";
+}
+
 // Google's published logic. possibleNextAction is a Preview field, so this
 // works from the other fields when it's absent.
 function chooseVerdict(result: GoogleResult): AddressVerdict {
@@ -90,8 +97,7 @@ function chooseVerdict(result: GoogleResult): AddressVerdict {
     verdict.hasInferredComponents ||
     verdict.hasReplacedComponents ||
     verdict.hasSpellCorrectedComponents ||
-    granularity === "ROUTE" ||
-    granularity === "PREMISE_PROXIMITY"
+    (granularity !== "PREMISE" && granularity !== "SUB_PREMISE") // BLOCK, ROUTE, and anything newer
   ) {
     return "CONFIRM";
   }
@@ -140,9 +146,9 @@ const notChecked = (input: string, error: string | null): AddressResult => ({
 // Never throws, so one bad address can't fail the others. Google's error
 // details stay in the server log: they can name the Cloud project.
 async function validateOne(input: string, regionCode: string): Promise<AddressResult> {
-  const key = process.env.GOOGLE_MAPS_API_KEY;
+  const key = process.env.GOOGLE_ADDRESS_VALIDATION_API_KEY;
   if (!key) {
-    console.error("Address Validation: GOOGLE_MAPS_API_KEY isn't set");
+    console.error("Address Validation: GOOGLE_ADDRESS_VALIDATION_API_KEY isn't set");
     return notChecked(input, "Address checking isn't set up on the server.");
   }
 
@@ -168,7 +174,7 @@ async function validateOne(input: string, regionCode: string): Promise<AddressRe
 }
 
 export async function validateAddresses(addresses: string[], regionCode = "CA"): Promise<AddressCheck> {
-  const source = routesMode();
+  const source = addressValidationMode();
   if (source === "mock") {
     return { source, results: addresses.map((input) => notChecked(input, null)) };
   }
