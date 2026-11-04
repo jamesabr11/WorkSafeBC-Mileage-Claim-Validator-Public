@@ -17,6 +17,7 @@ export interface ClaimRequest {
   departureTime: string; // "HH:mm", 24-hour; the origin's departure time (trip start)
   purpose: string;
   claimedDistance: string;
+  odometer: string;
   route: { type: string; location: string; address: string; departureTime: string }[];
 }
 
@@ -30,6 +31,7 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
     departureTime: values.route[0]?.departureTime ?? "",
     purpose: values.purpose,
     claimedDistance: values.claimedDistance,
+    odometer: values.odometer,
     route: values.route.map((point) => ({
       type: point.type,
       location: point.location,
