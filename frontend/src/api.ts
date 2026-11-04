@@ -62,11 +62,20 @@ export interface LegReport {
   drivenKm: number | null;
 }
 
+export interface AnomalyFlag {
+  type: "duplicate" | "possible_duplicate" | "high_mileage";
+  message: string;
+}
+
 export interface ClaimReport {
   legs: LegReport[];
   totalDrivenKm: number | null;
   totalReimbursableKm: number | null;
-  distanceCheck: { status: "ok" | "outside_range" | "cannot_check"; message?: string };
+  distanceCheck: {
+    status: "ok" | "outside_range" | "cannot_check";
+    message?: string;
+  };
+  flags?: AnomalyFlag[]; // added
 }
 
 // POST /api/routes
@@ -91,7 +100,11 @@ export interface TripRoutes {
   departure: { trafficAware: boolean; note: string };
   source: "google" | "mock";
   legs: TripLeg[];
-  combinedRoutes: { legChoices: number[]; distanceKm: number; durationMinutes: number }[];
+  combinedRoutes: {
+    legChoices: number[];
+    distanceKm: number;
+    durationMinutes: number;
+  }[];
 }
 
 // POST /api/addresses/validate
@@ -117,12 +130,16 @@ async function post<T>(path: string, body: unknown): Promise<T> {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Couldn't reach the validation server. Check that the backend is running.");
+    throw new Error(
+      "Couldn't reach the validation server. Check that the backend is running.",
+    );
   }
   const data = await res.json().catch(() => null);
   // /api/claims/validate answers 400 with a normal ClaimCheck body
   if (!res.ok && !(path === "/api/claims/validate" && data)) {
-    throw new Error(data?.error ?? `The validation server returned an error (${res.status}).`);
+    throw new Error(
+      data?.error ?? `The validation server returned an error (${res.status}).`,
+    );
   }
   return data as T;
 }
