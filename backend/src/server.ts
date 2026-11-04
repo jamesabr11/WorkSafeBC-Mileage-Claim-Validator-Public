@@ -6,6 +6,8 @@ import { getTripRoutes, type TripPoint } from "./engine/tripRoutes"; // [google-
 import { routesMode } from "./engine/googleRoutes"; // [google-routes] added
 import { claimSchema } from "./validation/claimSchema";
 import { validateClaim } from "./validation/validateClaim";
+import { checkAnomalies } from "./engine/anomalyChecks";
+import { SAMPLE_HISTORY } from "./engine/sampleClaims";
 
 // [google-routes] added: loads GOOGLE_MAPS_API_KEY / ROUTES_MODE from backend/.env
 try {
@@ -72,17 +74,34 @@ app.post("/api/validate", async (req, res) => {
     res.status(400).json({ error: "route is required" });
     return;
   }
-  res.json(
-    // [google-routes] was: runClaim({ (now awaited, plus date and departureTime)
-    await runClaim({
-      route: b.route,
-      homeAddress: String(b.homeAddress ?? ""),
-      assignedOfficeAddress: String(b.assignedOfficeAddress ?? ""),
-      claimedDistance: String(b.claimedDistance ?? ""),
-      date: b.date === undefined ? undefined : String(b.date), // [google-routes] added
-      departureTime: b.departureTime === undefined ? undefined : String(b.departureTime), // [google-routes] added
-    }),
-  );
+  const report = await runClaim({
+    route: b.route,
+    homeAddress: String(b.homeAddress ?? ""),
+    assignedOfficeAddress: String(b.assignedOfficeAddress ?? ""),
+    claimedDistance: String(b.claimedDistance ?? ""),
+    date: b.date === undefined ? undefined : String(b.date),
+    departureTime:
+      b.departureTime === undefined ? undefined : String(b.departureTime),
+  });
+
+  // Anomaly flags. Needs the employee's name and the date; skipped if either is missing.
+  const claimedKm = Number(b.claimedDistance);
+  const flags =
+    b.name && b.date && Number.isFinite(claimedKm)
+      ? checkAnomalies(
+          {
+            employee: String(b.name),
+            date: String(b.date),
+            claimedKm,
+            route: b.route.map((p: { address?: unknown }) => ({
+              address: String(p?.address ?? ""),
+            })),
+          },
+          SAMPLE_HISTORY,
+        )
+      : [];
+
+  res.json({ ...report, flags });
 });
 
 // [google-routes] added: full route details (up to 3 options per leg with
@@ -93,24 +112,30 @@ const MAX_ROUTE_POINTS = 9; // origin + 8 stops, matching the form's MAX_STOPS
 app.post("/api/routes", async (req, res) => {
   const b = req.body;
   if (!b || !Array.isArray(b.route) || b.route.length < 2) {
-    res.status(400).json({ error: "route needs at least a start and a destination" });
+    res
+      .status(400)
+      .json({ error: "route needs at least a start and a destination" });
     return;
   }
   if (b.route.length > MAX_ROUTE_POINTS) {
-    res.status(400).json({ error: `route can have at most ${MAX_ROUTE_POINTS} points` });
+    res
+      .status(400)
+      .json({ error: `route can have at most ${MAX_ROUTE_POINTS} points` });
     return;
   }
   const points: TripPoint[] = b.route.map(
     (p: { type?: unknown; address?: unknown; departureTime?: unknown }) => ({
       type: String(p?.type ?? ""),
       address: String(p?.address ?? ""),
-      departureTime: p?.departureTime === undefined ? undefined : String(p.departureTime),
+      departureTime:
+        p?.departureTime === undefined ? undefined : String(p.departureTime),
     }),
   );
   res.json(
     await getTripRoutes(points, {
       date: b.date === undefined ? undefined : String(b.date),
-      departureTime: b.departureTime === undefined ? undefined : String(b.departureTime),
+      departureTime:
+        b.departureTime === undefined ? undefined : String(b.departureTime),
     }),
   );
 });
@@ -118,5 +143,7 @@ app.post("/api/routes", async (req, res) => {
 const PORT = Number(process.env.PORT ?? 3001);
 app.listen(PORT, () =>
   // [google-routes] was: console.log(`Backend running on http://localhost:${PORT}`),
-  console.log(`Backend running on http://localhost:${PORT} (routes: ${routesMode()})`),
+  console.log(
+    `Backend running on http://localhost:${PORT} (routes: ${routesMode()})`,
+  ),
 );
