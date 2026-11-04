@@ -37,6 +37,7 @@ export interface ClaimFormValues {
   purpose: string;
   route: RoutePoint[];
   claimedDistance: string;
+  odometer: string;
 }
 
 // Where an issue belongs: a top-level field, a field on one stop
@@ -82,6 +83,39 @@ export function resolveLocation(
   }
 }
 
+export type AddressField = "homeAddress" | `route.${number}.location`;
+
+// One distinct address and every form field that holds it
+export interface AddressTarget {
+  address: string;
+  fields: AddressField[];
+  labels: string[]; // for example "Home address" or "Stop 1"
+}
+
+// The typed addresses Google should check. The home address counts even when
+// it isn't on the route, because the commute rules use it. WorkSafeBC offices
+// come from a fixed list, and terminals are entered by name, not street address.
+export function addressesToVerify(
+  claim: Pick<ClaimFormValues, "homeAddress" | "route">
+): AddressTarget[] {
+  const targets = new Map<string, AddressTarget>();
+  const add = (text: string, field: AddressField, label: string) => {
+    const address = text.trim();
+    if (!address) return;
+    const key = address.toLowerCase();
+    const target = targets.get(key) ?? { address, fields: [], labels: [] };
+    target.fields.push(field);
+    target.labels.push(label);
+    targets.set(key, target);
+  };
+
+  add(claim.homeAddress, "homeAddress", "Home address");
+  claim.route.forEach((point, i) => {
+    if (point.type === "non-worksafebc") add(point.location, `route.${i}.location`, pointLabel(i));
+  });
+  return [...targets.values()];
+}
+
 export function validateClaim(claim: ClaimFormValues): Issue[] {
   const issues: Issue[] = [];
   const add = (
@@ -98,6 +132,7 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
   const purpose = claim.purpose.trim();
   const points = claim.route ?? [];
   const claimed = parseFloat(claim.claimedDistance);
+  const driven = parseFloat(claim.odometer)
 
   // --------------------------------------------------------------
   // Warning / Error Messages
@@ -133,12 +168,23 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
     add("error", "route", "A trip needs at least two stops: where it starts and where it goes.");
   }
 
+  // Reimbursable distance claimed
+
   if (Number.isNaN(claimed) || claimed <= 0) {
-    add("error", "claimedDistance", "Please enter your claimed trip distance, must be greater than 0 km.");
-  } else if (claimed > 850) {
-    add("warning", "claimedDistance", "This distance is over 850 km. Claims this long may need additional approval.");
+    add("error", "claimedDistance", "Please enter the distance you are claiming for reimbursement. It must be greater than 0 km.");
   }
-  
+
+  // Distance driven (odometer)
+  if (Number.isNaN(driven) || driven <= 0) {
+    add("error", "odometer", "Please enter the distance driven shown on your odometer. It must be greater than 0 km.");
+  } else if (driven > 850) {
+    add("warning", "odometer", "This distance is over 850 km. Claims this long may need additional approval.");
+  }
+
+  // Reimbursement can't exceed what was driven
+  if (!Number.isNaN(claimed) && !Number.isNaN(driven) && claimed > driven) {
+    add("warning", "claimedDistance", "The reimbursable distance is more than the distance driven. Please check both numbers.");
+  }
 
   points.forEach((point, i) => {
     const label = pointLabel(i);

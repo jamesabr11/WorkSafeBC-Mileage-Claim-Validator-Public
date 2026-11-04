@@ -4,7 +4,8 @@ import cors from "cors";
 import { runClaim } from "./engine/runClaim";
 import { getTripRoutes, type TripPoint } from "./engine/tripRoutes"; // [google-routes] added
 import { routesMode } from "./engine/googleRoutes"; // [google-routes] added
-import { claimSchema } from "./validation/claimSchema";
+import { validateAddresses } from "./engine/googleAddressValidation"; // [address-validation] added
+import { addressValidationSchema, claimSchema } from "./validation/claimSchema"; // [address-validation] was: { claimSchema }
 import { validateClaim } from "./validation/validateClaim";
 import { checkAnomalies } from "./engine/anomalyChecks";
 import { SAMPLE_HISTORY } from "./engine/sampleClaims";
@@ -64,6 +65,17 @@ app.post("/api/claims/validate", (req, res) => {
       warnings: [],
     });
   }
+});
+
+// [address-validation] added: ACCEPT / CONFIRM / FIX for each address.
+// Body: { addresses: string[], regionCode?: "CA" }
+app.post("/api/addresses/validate", async (req, res) => {
+  const parsed = addressValidationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Please send 1 to 10 addresses, each under 280 characters." });
+    return;
+  }
+  res.json(await validateAddresses(parsed.data.addresses, parsed.data.regionCode));
 });
 
 // Takes the claim, runs the rules engine, returns the per-leg results.

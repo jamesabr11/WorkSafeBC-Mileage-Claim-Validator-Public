@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { get, useFieldArray, useForm } from "react-hook-form";
 import {
+  addressesToVerify,
   LOCATION_TYPES,
   MAX_STOPS,
   pointLabel,
@@ -14,6 +15,7 @@ import {
 import { OFFICES, OFFICE_REGIONS, officeById } from "./offices";
 import {
   buildClaimRequest,
+  checkAddresses,
   checkClaim,
   getRoutes,
   runRules,
@@ -21,12 +23,14 @@ import {
   type ClaimReport,
   type TripRoutes,
 } from "./api";
+import AddressReview, { type ReviewItem } from "./AddressReview";
 import DistanceResults from "./DistanceResults";
 
 type ServerState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string }
+  | { status: "review"; requestKey: string; items: ReviewItem[] }
   | { status: "rejected"; requestKey: string; check: ClaimCheck }
   | { status: "done"; requestKey: string; check: ClaimCheck; report: ClaimReport; routes: TripRoutes };
 
@@ -65,6 +69,8 @@ function OfficeOptions({ exclude }: { exclude?: string }) {
 
 const emptyPoint = { type: "" as const, location: "", departureTime: "" };
 
+const addressKey = (address: string) => address.trim().toLowerCase();
+
 export default function App() {
   const {
     register,
@@ -72,6 +78,8 @@ export default function App() {
     watch,
     control,
     setValue,
+    getValues,
+    setFocus,
     formState: { touchedFields },
   } = useForm<ClaimFormValues>({
     mode: "onTouched",
@@ -112,8 +120,14 @@ export default function App() {
   const addStop = () => append(emptyPoint);
 
   const [server, setServer] = useState<ServerState>({ status: "idle" });
+  const [addressesMocked, setAddressesMocked] = useState(false);
 
-  // The backend (and Google) is only called once the form's own checks pass
+  // Addresses Google accepted or the employee confirmed, so they aren't sent
+  // (and billed) again, and a confirmed address isn't questioned twice
+  const approvedAddresses = useRef(new Set<string>());
+
+  // The backend (and Google) is only called once the form's own checks pass.
+  // Addresses come first: nothing else runs until they're accepted or corrected.
   const onSubmit = async (data: ClaimFormValues) => {
     setSubmitted(true);
     if (validateClaim(data).some((issue) => issue.level === "error")) {
@@ -125,6 +139,24 @@ export default function App() {
     const requestKey = JSON.stringify(request);
     setServer({ status: "loading" });
     try {
+      const targets = addressesToVerify(data).filter(
+        (target) => !approvedAddresses.current.has(addressKey(target.address))
+      );
+      const addressCheck = targets.length > 0 ? await checkAddresses(targets.map((t) => t.address)) : null;
+      setAddressesMocked(addressCheck?.source === "mock");
+
+      if (addressCheck?.source === "google") {
+        const items = targets.map((target, i) => ({ ...target, ...addressCheck.results[i] }));
+        items
+          .filter((item) => item.verdict === "ACCEPT")
+          .forEach((item) => approvedAddresses.current.add(addressKey(item.address)));
+        const toReview = items.filter((item) => item.verdict !== "ACCEPT");
+        if (toReview.length > 0) {
+          setServer({ status: "review", requestKey, items: toReview });
+          return;
+        }
+      }
+
       const check = await checkClaim(request);
       if (!check.valid) {
         setServer({ status: "rejected", requestKey, check });
@@ -137,8 +169,33 @@ export default function App() {
     }
   };
 
+  // Clears one address from the review. The last one continues the check.
+  const finishReview = (item: ReviewItem, approvedAddress: string) => {
+    approvedAddresses.current.add(addressKey(approvedAddress));
+    if (server.status !== "review") return;
+    const items = server.items.filter((other) => other !== item);
+    if (items.length > 0) {
+      setServer({ status: "review", requestKey: JSON.stringify(buildClaimRequest(getValues())), items });
+    } else {
+      void handleSubmit(onSubmit)();
+    }
+  };
+
+  const acceptSuggestion = (item: ReviewItem) => {
+    const suggested = item.standardizedAddress ?? item.input;
+    item.fields.forEach((field) => setValue(field, suggested));
+    finishReview(item, suggested);
+  };
+
+  // The form still holds everything the employee entered
+  const backToForm = () => {
+    if (server.status !== "review") return;
+    setServer({ status: "idle" });
+    setFocus(server.items[0].fields[0]);
+  };
+
   const isStale =
-    (server.status === "done" || server.status === "rejected") &&
+    (server.status === "done" || server.status === "rejected" || server.status === "review") &&
     server.requestKey !== JSON.stringify(buildClaimRequest(values));
 
   const assignedOfficeInfo = officeById(values.assignedOffice);
@@ -350,7 +407,7 @@ export default function App() {
               </p>
 
               <p>
-                <label htmlFor="claimed-distance">Claimed Distance (km):</label>
+                <label htmlFor="claimed-distance">Reimbursable Distance Claimed (km):</label>
                 <br />
                 <input
                   type="number"
@@ -362,6 +419,21 @@ export default function App() {
                   { ...register("claimedDistance") }
                 />
                 <FieldIssues issues={ issuesFor("claimedDistance") } />
+              </p>
+
+              <p>
+                <label htmlFor="odometer">Distance Driven per Odometer (km):</label>
+                <br />
+                <input
+                  type="number"
+                  id="odometer"
+                  min="0"
+                  step="0.1"
+                  placeholder="Enter the distance shown on your odometer for this trip"
+                  required
+                  { ...register("odometer") }
+                />
+                <FieldIssues issues={ issuesFor("odometer") } />
               </p>
             </fieldset>
 
@@ -396,7 +468,7 @@ export default function App() {
                 </ul>
               ))}
 
-            {server.status === "loading" && <p>Checking distances with Google Maps...</p>}
+            {server.status === "loading" && <p>Checking your claim with Google Maps...</p>}
 
             {server.status === "error" && <p className="field-error">{ server.message }</p>}
 
@@ -406,12 +478,25 @@ export default function App() {
               </p>
             )}
 
+            {server.status === "review" && !isStale && (
+              <AddressReview
+                items={ server.items }
+                onUseSuggested={ acceptSuggestion }
+                onKeepEntered={ (item) => finishReview(item, item.input) }
+                onBackToForm={ backToForm }
+              />
+            )}
+
             {server.status === "rejected" && (
               <ul>
                 {server.check.errors.map((issue, i) => (
                   <li key={ i }>Error: { issue.message }</li>
                 ))}
               </ul>
+            )}
+
+            {server.status === "done" && addressesMocked && (
+              <p className="field-warning">Addresses weren't verified. The server isn't connected to Google.</p>
             )}
 
             {server.status === "done" && <DistanceResults report={ server.report } routes={ server.routes } />}
