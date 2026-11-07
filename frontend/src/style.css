@@ -69,6 +69,15 @@ form p:last-child {
     margin-bottom: 0;
 }
 
+/* A field whose contents can't go in a <p>, like the address suggestions list */
+form .form-field {
+    margin: 0 0 20px;
+}
+
+form .form-field:last-child {
+    margin-bottom: 0;
+}
+
 label {
     display: inline-block;
     margin-bottom: 6px;
@@ -158,6 +167,127 @@ main > section:last-child h2 {
 
 .field-note {
     color: #555; font-size: 0.9em; font-style: italic;
+}
+
+.autocomplete {
+    position: relative;
+}
+
+.autocomplete-panel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    margin-top: 2px;
+    background: #fff;
+    border: 1px solid #aeb8c2;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.autocomplete-panel ul {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0;
+}
+
+.autocomplete-panel li {
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.autocomplete-panel li span {
+    color: #555;
+}
+
+.autocomplete-panel li:hover,
+.autocomplete-panel li.active {
+    background: #e8f1f8;
+}
+
+.autocomplete-panel li.imprecise {
+    color: #555;
+}
+
+.autocomplete-panel li em {
+    color: #737d86;
+    font-size: 0.9em;
+}
+
+.autocomplete-hint {
+    margin: 0;
+    padding: 6px 12px;
+    border-top: 1px solid #e3e7eb;
+    color: #8a5a00;
+    font-size: 0.9em;
+}
+
+.field-ok {
+    display: block;
+    margin-top: 4px;
+    color: #2e7d32;
+    font-size: 0.9em;
+}
+
+.manual-entry {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 0;
+    font-size: 0.9em;
+}
+
+.manual-entry input[type="checkbox"] {
+    display: inline-block;
+    width: auto;
+    min-height: 0;
+    margin: 0;
+}
+
+.manual-note {
+    display: block;
+    margin-top: 8px;
+}
+
+.manual-note textarea {
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #aeb8c2;
+    border-radius: 4px;
+    font: inherit;
+    resize: vertical;
+}
+
+.manual-note textarea:focus {
+    outline: 3px solid rgba(0, 105, 170, 0.2);
+    border-color: #0069aa;
+}
+
+.autocomplete-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 12px 6px;
+    border-top: 1px solid #e3e7eb;
+}
+
+.autocomplete-cant-find {
+    padding: 4px 0;
+    border: none;
+    background: none;
+    color: #0069aa;
+    font: inherit;
+    font-size: 0.9em;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.autocomplete-attribution {
+    color: #737d86;
+    font-size: 0.8em;
 }
 
 .results-table {

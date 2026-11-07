@@ -193,12 +193,13 @@ Found while testing with real Google distances (rules engine logic, not changed)
 
 ### Setup
 
-Each Google API has its own key in `backend/.env`. Neither falls back to the other's key.
+Each Google API has its own key in `backend/.env`. No key falls back to another's.
 
 | Variable | Used for | Restrict the key in Google Cloud to |
 | --- | --- | --- |
 | `GOOGLE_MAPS_API_KEY` | Google Routes (`googleRoutes.ts`) | Routes API |
 | `GOOGLE_ADDRESS_VALIDATION_API_KEY` | Address checks (`googleAddressValidation.ts`) | Address Validation API |
+| `GOOGLE_PLACES_API_KEY` | Address suggestions (`googlePlaces.ts`) | Places API (New) |
 
 1. Enable the **Address Validation API** in Google Cloud, create a second API key restricted to it, and set a daily quota cap.
 2. Set `GOOGLE_ADDRESS_VALIDATION_API_KEY` in `backend/.env`.
@@ -210,9 +211,12 @@ To work locally without a key, set `ADDRESS_VALIDATION_MODE=mock`. This is separ
 
 ### What Gets Checked
 
+Only addresses the employee entered by hand with **I can't find this address** are checked. Addresses picked from [Address Suggestions](#address-suggestions) already exist in Google, so they skip this check.
+
 * The home address, even when it isn't on the route, because the commute rules use it.
 * Non-WorkSafeBC locations.
 * WorkSafeBC offices (a fixed list) and travel terminals (entered by name) aren't checked.
+* An address Google can't verify (`FIX`) goes ahead flagged for Accounting instead of stopping the claim, because the employee has already said Google doesn't have it.
 
 ### Results
 
@@ -227,6 +231,47 @@ To work locally without a key, set `ADDRESS_VALIDATION_MODE=mock`. This is separ
 | `null` with no `error` | Mock mode (`ADDRESS_VALIDATION_MODE=mock`) | A note that addresses weren't verified. The check continues |
 
 The verdict comes from Google's `possibleNextAction`, except that an `ACCEPT` becomes `CONFIRM` when Google added, replaced, or respelled parts of the address, or couldn't confirm them. That field is in Preview, so when it's absent the verdict comes from Google's published logic for the other response fields. In that case, only an address validated to `PREMISE` or `SUB_PREMISE` can be `ACCEPT`; anything less specific, such as `BLOCK`, is `CONFIRM`.
+
+## Address Suggestions
+
+Every field where the employee types an address (home address, non-WorkSafeBC locations, and travel terminals) suggests matching places from the Google Places API (New) while they type. The employee must pick a suggestion, or tick **I can't find this address** and describe the location. The code is in `backend/src/engine/googlePlaces.ts` and `frontend/src/AddressAutocomplete.tsx`.
+
+### Picking an Address
+
+* A picked suggestion shows **Matched to a Google address.** Changing the text afterwards clears the match, so it must be picked again.
+* Only exact addresses and places can be picked. When Google only knows the street or area (a whole street, neighbourhood, city, or postal code, or a street where that house number isn't known), the suggestion is labelled "(not an exact address)" and picking it asks the employee to check the number or enter the address by hand, since the distance would be vague.
+* Picked addresses already exist in Google, so they skip [Address Verification](#address-verification).
+* The form and the backend validation (`/api/claims/validate`) both reject a typed address that is neither picked nor entered by hand.
+
+### Addresses Google Can't Find
+
+Some places have no address in Google, such as worksites, rural properties, and new subdivisions. For these, the employee ticks **I can't find this address** (also shown at the bottom of the suggestion list), types the address, and describes where it is.
+
+* Address Verification checks these addresses. A suggested correction (`CONFIRM`) is shown for review as before, but an address Google can't verify (`FIX`) no longer stops the claim.
+* `/api/validate` adds a `manual_address` flag for each one, with the employee's note, so Accounting can check it. It appears under **Flagged for Review** with the other flags. The code is in `backend/src/engine/manualAddressFlags.ts`.
+* If Google Routes can't find the address either, that leg shows "Could not get a distance. Needs review."
+
+The claim request carries how each address was entered: `homeAddressPlaceId`, `homeAddressManualEntry`, and `homeAddressManualNote` for the home address, and `placeId`, `manualEntry`, and `manualNote` on each route point.
+
+### Setup
+
+1. Enable **Places API (New)** in Google Cloud, create an API key restricted to it, and set a daily quota cap.
+2. Set `GOOGLE_PLACES_API_KEY` in `backend/.env`.
+3. Restart the backend. The console shows `places: google`.
+
+Without a key, no suggestions appear (the reason is in the backend console), so employees can only use **I can't find this address**. To work locally without a key, set `PLACES_MODE=mock` for a few sample suggestions. It's ignored when `NODE_ENV=production`.
+
+### How It Works
+
+* Suggestions start after 3 characters, once typing pauses for 300 milliseconds. Older requests are cancelled.
+* Results are limited to Canada and favour B.C. Travel terminal fields only suggest airports, ferry terminals, and train, bus, and transit stations.
+* Each address field uses a session token. When a suggestion is picked, the backend makes the cheapest Place Details request (place ID only) to end the session, so the typing requests are billed as one session.
+* The dropdown works with the mouse or keyboard (arrow keys, Enter, Escape) and shows "Powered by Google", which Google requires when its results aren't shown on a Google map.
+
+### Endpoints
+
+* `POST /api/places/autocomplete` takes `{ "input": "8008 jade", "kind": "address" | "terminal", "sessionToken": "..." }`. `input` must be 3 to 278 characters; `kind` defaults to `address`. It returns `{ source, suggestions: [{ placeId, text, mainText, secondaryText, precise }], error }`, where `precise` is false for a whole street or area, with up to 5 suggestions. Failures return no suggestions and a plain-language `error`, never a server error.
+* `POST /api/places/select` takes `{ "placeId": "...", "sessionToken": "..." }` and returns `{ "ok": true | false }`.
 
 ## Project Structure
 

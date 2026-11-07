@@ -11,6 +11,9 @@ const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 export interface ClaimRequest {
   name: string;
   homeAddress: string;
+  homeAddressPlaceId: string; // set when picked from Google's suggestions
+  homeAddressManualEntry: boolean; // entered by hand; flagged for Accounting
+  homeAddressManualNote: string;
   assignedOffice: string; // office id
   assignedOfficeAddress: string;
   date: string; // "YYYY-MM-DD"
@@ -18,13 +21,24 @@ export interface ClaimRequest {
   purpose: string;
   claimedDistance: string;
   odometer: string;
-  route: { type: string; location: string; address: string; departureTime: string }[];
+  route: {
+    type: string;
+    location: string;
+    address: string;
+    departureTime: string;
+    placeId: string;
+    manualEntry: boolean;
+    manualNote: string;
+  }[];
 }
 
 export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
   return {
     name: values.name,
     homeAddress: values.homeAddress.trim(),
+    homeAddressPlaceId: values.homeAddressPlaceId,
+    homeAddressManualEntry: values.homeAddressManualEntry,
+    homeAddressManualNote: values.homeAddressManualNote.trim(),
     assignedOffice: values.assignedOffice,
     assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
     date: values.date,
@@ -37,6 +51,9 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
       location: point.location,
       address: resolveLocation(point, values),
       departureTime: point.departureTime,
+      placeId: point.placeId,
+      manualEntry: point.manualEntry,
+      manualNote: point.manualNote.trim(),
     })),
   };
 }
@@ -63,7 +80,7 @@ export interface LegReport {
 }
 
 export interface AnomalyFlag {
-  type: "duplicate" | "possible_duplicate" | "high_mileage";
+  type: "duplicate" | "possible_duplicate" | "high_mileage" | "manual_address";
   message: string;
 }
 
@@ -142,6 +159,52 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     );
   }
   return data as T;
+}
+
+// POST /api/places/autocomplete
+export type PlaceKind = "address" | "terminal";
+
+export interface PlaceSuggestion {
+  placeId: string;
+  text: string;
+  mainText: string;
+  secondaryText: string;
+  precise: boolean; // an exact address or place, not a whole street or area
+}
+
+export interface PlaceSuggestions {
+  source: "google" | "mock";
+  suggestions: PlaceSuggestion[];
+  error: string | null;
+}
+
+// Suggestions are optional, so any failure just means no suggestions
+export async function suggestPlaces(
+  input: string,
+  kind: PlaceKind,
+  sessionToken: string,
+  signal: AbortSignal,
+): Promise<PlaceSuggestions | null> {
+  try {
+    const res = await fetch(`${API_URL}/api/places/autocomplete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input, kind, sessionToken }),
+      signal,
+    });
+    return res.ok ? ((await res.json()) as PlaceSuggestions) : null;
+  } catch {
+    return null;
+  }
+}
+
+// POST /api/places/select: ends the typing session for a picked suggestion
+export function selectPlace(placeId: string, sessionToken: string): void {
+  void fetch(`${API_URL}/api/places/select`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ placeId, sessionToken }),
+  }).catch(() => {});
 }
 
 export const checkAddresses = (addresses: string[]) =>

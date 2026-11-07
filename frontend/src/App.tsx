@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { get, useFieldArray, useForm } from "react-hook-form";
+import { get, useFieldArray, useForm, type UseFormRegisterReturn } from "react-hook-form";
 import {
   addressesToVerify,
   LOCATION_TYPES,
@@ -23,6 +23,7 @@ import {
   type ClaimReport,
   type TripRoutes,
 } from "./api";
+import AddressAutocomplete from "./AddressAutocomplete";
 import AddressReview, { type ReviewItem } from "./AddressReview";
 import DistanceResults from "./DistanceResults";
 
@@ -67,7 +68,53 @@ function OfficeOptions({ exclude }: { exclude?: string }) {
   );
 }
 
-const emptyPoint = { type: "" as const, location: "", departureTime: "" };
+// Under a typed address: whether it matched a Google suggestion, or the
+// "I can't find this address" option with a note for Accounting
+function AddressSource({
+  id,
+  matched,
+  manualEntry,
+  manualCheckbox,
+  manualNote,
+  noteIssues,
+}: {
+  id: string;
+  matched: boolean;
+  manualEntry: boolean;
+  manualCheckbox: UseFormRegisterReturn;
+  manualNote: UseFormRegisterReturn;
+  noteIssues: Issue[];
+}) {
+  return (
+    <>
+      {matched && !manualEntry && <span className="field-ok">Matched to a Google address.</span>}
+      <label className="manual-entry">
+        <input type="checkbox" { ...manualCheckbox } /> I can't find this address
+      </label>
+      {manualEntry && (
+        <span className="manual-note">
+          <label htmlFor={ `${id}-note` }>Describe where this is, so Accounting can check it:</label>
+          <textarea
+            id={ `${id}-note` }
+            rows={ 2 }
+            placeholder="Example: Logging block 4, km 23 on the forest service road"
+            { ...manualNote }
+          />
+          <FieldIssues issues={ noteIssues } />
+        </span>
+      )}
+    </>
+  );
+}
+
+const emptyPoint = {
+  type: "" as const,
+  location: "",
+  departureTime: "",
+  placeId: "",
+  manualEntry: false,
+  manualNote: "",
+};
 
 const addressKey = (address: string) => address.trim().toLowerCase();
 
@@ -86,6 +133,9 @@ export default function App() {
     defaultValues: {
       name: "",
       homeAddress: "",
+      homeAddressPlaceId: "",
+      homeAddressManualEntry: false,
+      homeAddressManualNote: "",
       assignedOffice: "",
       date: "",
       purpose: "",
@@ -127,7 +177,8 @@ export default function App() {
   const approvedAddresses = useRef(new Set<string>());
 
   // The backend (and Google) is only called once the form's own checks pass.
-  // Addresses come first: nothing else runs until they're accepted or corrected.
+  // Addresses entered by hand come first: nothing else runs until any Google
+  // suggested a correction for is confirmed or kept.
   const onSubmit = async (data: ClaimFormValues) => {
     setSubmitted(true);
     if (validateClaim(data).some((issue) => issue.level === "error")) {
@@ -147,10 +198,12 @@ export default function App() {
 
       if (addressCheck?.source === "google") {
         const items = targets.map((target, i) => ({ ...target, ...addressCheck.results[i] }));
+        // Only addresses entered by hand are checked. One Google can't fix
+        // (FIX) goes ahead flagged for Accounting instead of stopping the claim.
         items
-          .filter((item) => item.verdict === "ACCEPT")
+          .filter((item) => item.verdict === "ACCEPT" || item.verdict === "FIX")
           .forEach((item) => approvedAddresses.current.add(addressKey(item.address)));
-        const toReview = items.filter((item) => item.verdict !== "ACCEPT");
+        const toReview = items.filter((item) => item.verdict !== "ACCEPT" && item.verdict !== "FIX");
         if (toReview.length > 0) {
           setServer({ status: "review", requestKey, items: toReview });
           return;
@@ -226,17 +279,32 @@ export default function App() {
                 <FieldIssues issues={ issuesFor("name") } />
               </p>
 
-              <p>
+              <div className="form-field">
                 <label htmlFor="home-address">Home Address:</label>
                 <br />
-                <input
-                  type="text"
+                <AddressAutocomplete
                   id="home-address"
                   placeholder="Enter your home address"
-                  { ...register("homeAddress") }
+                  kind="address"
+                  registration={ register("homeAddress") }
+                  suggest={ !values.homeAddressManualEntry }
+                  onPick={ (suggestion) => {
+                    setValue("homeAddress", suggestion.text, { shouldTouch: true, shouldDirty: true });
+                    setValue("homeAddressPlaceId", suggestion.placeId);
+                  } }
+                  onType={ () => setValue("homeAddressPlaceId", "") }
+                  onCantFind={ () => setValue("homeAddressManualEntry", true) }
                 />
                 <FieldIssues issues={ issuesFor("homeAddress") } />
-              </p>
+                <AddressSource
+                  id="home-address"
+                  matched={ Boolean(values.homeAddressPlaceId) }
+                  manualEntry={ values.homeAddressManualEntry }
+                  manualCheckbox={ register("homeAddressManualEntry") }
+                  manualNote={ register("homeAddressManualNote") }
+                  noteIssues={ issuesFor("homeAddressManualNote") }
+                />
+              </div>
 
               <p>
                 <label htmlFor="assigned-office">Assigned WorkSafeBC Office:</label>
@@ -300,6 +368,9 @@ export default function App() {
                           // changing the type starts the location over
                           onChange: (event) => {
                             setValue(`route.${index}.location`, "");
+                            setValue(`route.${index}.placeId`, "");
+                            setValue(`route.${index}.manualEntry`, false);
+                            setValue(`route.${index}.manualNote`, "");
                             setValue(`route.${index}.type`, event.target.value as LocationType, {
                               shouldTouch: true,
                             });
@@ -353,23 +424,38 @@ export default function App() {
                     )}
 
                     {(point.type === "non-worksafebc" || point.type === "terminal") && (
-                      <p>
+                      <div className="form-field">
                         <label htmlFor={ `location-${index}` }>
                           { point.type === "terminal" ? "Terminal:" : "Address or location name:" }
                         </label>
                         <br />
-                        <input
-                          type="text"
+                        <AddressAutocomplete
                           id={ `location-${index}` }
                           placeholder={
                             point.type === "terminal"
                               ? "Example: Vancouver International Airport"
                               : "Enter address or location name"
                           }
-                          { ...register(`route.${index}.location`) }
+                          kind={ point.type === "terminal" ? "terminal" : "address" }
+                          registration={ register(`route.${index}.location`) }
+                          suggest={ !point.manualEntry }
+                          onPick={ (suggestion) => {
+                            setValue(`route.${index}.location`, suggestion.text, { shouldTouch: true, shouldDirty: true });
+                            setValue(`route.${index}.placeId`, suggestion.placeId);
+                          } }
+                          onType={ () => setValue(`route.${index}.placeId`, "") }
+                          onCantFind={ () => setValue(`route.${index}.manualEntry`, true) }
                         />
                         <FieldIssues issues={ issuesFor(`route.${index}.location`) } />
-                      </p>
+                        <AddressSource
+                          id={ `location-${index}` }
+                          matched={ Boolean(point.placeId) }
+                          manualEntry={ point.manualEntry }
+                          manualCheckbox={ register(`route.${index}.manualEntry`) }
+                          manualNote={ register(`route.${index}.manualNote`) }
+                          noteIssues={ issuesFor(`route.${index}.manualNote`) }
+                        />
+                      </div>
                     )}
 
                     {isFinal ? (

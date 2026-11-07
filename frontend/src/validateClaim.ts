@@ -22,16 +22,24 @@ export const LOCATION_TYPES: { value: Exclude<LocationType, "">; label: string }
 // One stop on the trip, in order. Origin is where the trip starts.
 // - home / assigned-office: the address comes from the employee's earlier answers
 // - non-assigned-office: `location` holds the id of the chosen WorkSafeBC office
-// - non-worksafebc / terminal: `location` holds free text
+// - non-worksafebc / terminal: `location` holds the address or place, which is
+//   either picked from Google's suggestions (placeId) or entered by hand with
+//   a note for Accounting (manualEntry, manualNote)
 export interface RoutePoint {
   type: LocationType;
   location: string;
   departureTime: string;
+  placeId: string;
+  manualEntry: boolean;
+  manualNote: string;
 }
 
 export interface ClaimFormValues {
   name: string;
   homeAddress: string;
+  homeAddressPlaceId: string;
+  homeAddressManualEntry: boolean;
+  homeAddressManualNote: string;
   assignedOffice: string;
   date: string;
   purpose: string;
@@ -92,11 +100,13 @@ export interface AddressTarget {
   labels: string[]; // for example "Home address" or "Stop 1"
 }
 
-// The typed addresses Google should check. The home address counts even when
-// it isn't on the route, because the commute rules use it. WorkSafeBC offices
-// come from a fixed list, and terminals are entered by name, not street address.
+// The typed addresses Google should check. Addresses picked from Google's
+// suggestions already exist, so only ones entered by hand are checked. The home
+// address counts even when it isn't on the route, because the commute rules use
+// it. WorkSafeBC offices come from a fixed list, and terminals are entered by
+// name, not street address.
 export function addressesToVerify(
-  claim: Pick<ClaimFormValues, "homeAddress" | "route">
+  claim: Pick<ClaimFormValues, "homeAddress" | "homeAddressManualEntry" | "route">
 ): AddressTarget[] {
   const targets = new Map<string, AddressTarget>();
   const add = (text: string, field: AddressField, label: string) => {
@@ -109,11 +119,37 @@ export function addressesToVerify(
     targets.set(key, target);
   };
 
-  add(claim.homeAddress, "homeAddress", "Home address");
+  if (claim.homeAddressManualEntry) add(claim.homeAddress, "homeAddress", "Home address");
   claim.route.forEach((point, i) => {
-    if (point.type === "non-worksafebc") add(point.location, `route.${i}.location`, pointLabel(i));
+    if (point.type === "non-worksafebc" && point.manualEntry) {
+      add(point.location, `route.${i}.location`, pointLabel(i));
+    }
   });
   return [...targets.values()];
+}
+
+// A typed address must be picked from the suggestions, or entered by hand
+// with a note so Accounting can check it
+function checkAddressSource(
+  add: (level: Issue["level"], field: IssueField, message: string, where?: string) => void,
+  text: string,
+  source: { placeId: string; manualEntry: boolean; manualNote: string },
+  fields: { address: IssueField; note: IssueField },
+  where: string
+) {
+  if (!text.trim()) return;
+  if (source.manualEntry) {
+    if (!source.manualNote.trim()) {
+      add("error", fields.note, "Please describe where this is so Accounting can check it.", where);
+    }
+  } else if (!source.placeId) {
+    add(
+      "error",
+      fields.address,
+      "Please choose this address from the suggestions, or tick \"I can't find this address\".",
+      where
+    );
+  }
 }
 
 export function validateClaim(claim: ClaimFormValues): Issue[] {
@@ -147,6 +183,17 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
   if (!homeAddress) {
     add("warning", "homeAddress", "Please add your home address so commute rules can be applied.");
   }
+  checkAddressSource(
+    add,
+    homeAddress,
+    {
+      placeId: claim.homeAddressPlaceId,
+      manualEntry: claim.homeAddressManualEntry,
+      manualNote: claim.homeAddressManualNote,
+    },
+    { address: "homeAddress", note: "homeAddressManualNote" },
+    "Home address"
+  );
 
   // Assigned WorkSafeBC office (needed for commute rules and for "Assigned office" route points)
   if (!assignedOffice) {
@@ -235,6 +282,16 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
 
     if (point.type === "terminal" && !point.location.trim()) {
       add("error", `route.${i}.location`, "Please enter the terminal name.", label);
+    }
+
+    if (point.type === "non-worksafebc" || point.type === "terminal") {
+      checkAddressSource(
+        add,
+        point.location,
+        point,
+        { address: `route.${i}.location`, note: `route.${i}.manualNote` },
+        label
+      );
     }
 
     // Two neighbouring stops can't be the same location

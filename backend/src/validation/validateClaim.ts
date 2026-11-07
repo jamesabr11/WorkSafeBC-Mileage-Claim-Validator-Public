@@ -36,6 +36,39 @@ function pointLabel(index: number): string {
   return index === 0 ? "Origin" : `Stop ${index}`;
 }
 
+// [places] added: a typed address must be picked from Google's suggestions,
+// or entered by hand with a note so Accounting can check it
+interface AddressSource {
+  placeId?: string;
+  manualEntry?: boolean;
+  manualNote?: string;
+}
+
+function checkAddressSource(
+  errors: ValidationIssue[],
+  text: string,
+  source: AddressSource,
+  fields: { address: string; note: string },
+  label: string
+) {
+  if (!text.trim()) return;
+  if (source.manualEntry) {
+    if (!source.manualNote?.trim()) {
+      errors.push({
+        level: "error",
+        field: fields.note,
+        message: `${label}: Please describe where this is so Accounting can check it.`,
+      });
+    }
+  } else if (!source.placeId?.trim()) {
+    errors.push({
+      level: "error",
+      field: fields.address,
+      message: `${label}: Please choose this address from the suggestions, or tick "I can't find this address" and describe the location.`,
+    });
+  }
+}
+
 export function validateClaim(claim: Claim): ValidationResult {
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
@@ -69,6 +102,19 @@ export function validateClaim(claim: Claim): ValidationResult {
       message: "Please add your home address so commute rules can be applied.",
     });
   }
+
+  // [places] added
+  checkAddressSource(
+    errors,
+    homeAddress,
+    {
+      placeId: claim.homeAddressPlaceId,
+      manualEntry: claim.homeAddressManualEntry,
+      manualNote: claim.homeAddressManualNote,
+    },
+    { address: "homeAddress", note: "homeAddressManualNote" },
+    "Home address"
+  );
 
   if (!assignedOffice) {
     warnings.push({
@@ -238,6 +284,17 @@ export function validateClaim(claim: Claim): ValidationResult {
         field: `route.${i}.location`,
         message: "Please enter the terminal name.",
       });
+    }
+
+    // [places] added
+    if (point.type === "non-worksafebc" || point.type === "terminal") {
+      checkAddressSource(
+        errors,
+        point.location,
+        point,
+        { address: `route.${i}.location`, note: `route.${i}.manualNote` },
+        label
+      );
     }
 
     // Consecutive duplicate locations
