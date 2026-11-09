@@ -4,8 +4,8 @@
 // Replace with a database query later.
 import type { ClaimRecord } from "./anomalyChecks";
 
-const HOME = "555 Seymour St, Vancouver, BC"; // BCIT Downtown Campus, stands in for a home address
-const OFFICE = "6951 Westminster Hwy, Richmond, BC"; // WorkSafeBC head office
+const HOME = "555 Seymour Street, Vancouver, BC V6B 3H6, Canada";
+const OFFICE = "6951 Westminster Highway, Richmond, BC V7C 1C6, Canada";
 
 export const SAMPLE_HISTORY: ClaimRecord[] = [
   {
