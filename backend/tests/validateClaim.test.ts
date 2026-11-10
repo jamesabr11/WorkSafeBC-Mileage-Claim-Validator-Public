@@ -5,6 +5,7 @@ import { Claim } from "../src/validation/claimSchema";
 const validClaim: Claim = {
   name: "John Doe",
   homeAddress: "123 Main St, Vancouver, BC",
+  homeAddressPlaceId: "ChIJ-home",
   assignedOffice: "burnaby",
   date: "2026-10-15",
   purpose: "Client meeting",
@@ -102,6 +103,61 @@ describe("validateClaim", () => {
     const result = validateClaim(validClaim);
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
+  });
+
+  describe("typed addresses must be picked or entered by hand with a note", () => {
+    const sourceErrors = (claim: Claim) =>
+      validateClaim(claim).errors.filter(
+        (e) => e.field === "homeAddress" || e.field.endsWith("location") || e.field.endsWith("ManualNote") || e.field.endsWith("manualNote")
+      );
+
+    const withStop = (stop: Partial<Claim["route"][number]>): Claim => ({
+      ...validClaim,
+      route: [
+        validClaim.route[0],
+        { type: "non-worksafebc", location: "10362 King George Blvd, Surrey, BC", departureTime: "10:00", ...stop },
+        { type: "assigned-office", location: "" },
+      ],
+    });
+
+    it("rejects a home address that wasn't picked or entered by hand", () => {
+      expect(sourceErrors({ ...validClaim, homeAddressPlaceId: undefined })).toEqual([
+        expect.objectContaining({
+          field: "homeAddress",
+          message:
+            'Home address: Please choose this address from the suggestions, or tick "I can\'t find this address" and describe the location.',
+        }),
+      ]);
+    });
+
+    it("rejects a stop address that wasn't picked or entered by hand", () => {
+      expect(sourceErrors(withStop({}))).toEqual([
+        expect.objectContaining({ field: "route.1.location" }),
+      ]);
+      const terminal = withStop({ type: "terminal", location: "Tsawwassen" });
+      expect(sourceErrors(terminal)).toEqual([expect.objectContaining({ field: "route.1.location" })]);
+    });
+
+    it("accepts a picked address", () => {
+      expect(sourceErrors(withStop({ placeId: "ChIJ-stop" }))).toHaveLength(0);
+    });
+
+    it("needs a note for an address entered by hand", () => {
+      expect(sourceErrors(withStop({ manualEntry: true, manualNote: "  " }))).toEqual([
+        expect.objectContaining({
+          field: "route.1.manualNote",
+          message: "Stop 1: Please describe where this is so Accounting can check it.",
+        }),
+      ]);
+      expect(
+        sourceErrors({ ...validClaim, homeAddressPlaceId: undefined, homeAddressManualEntry: true })
+      ).toEqual([expect.objectContaining({ field: "homeAddressManualNote" })]);
+      expect(sourceErrors(withStop({ manualEntry: true, manualNote: "Logging block 4, km 23" }))).toHaveLength(0);
+    });
+
+    it("doesn't apply to WorkSafeBC offices or empty addresses", () => {
+      expect(sourceErrors({ ...validClaim, homeAddress: "", homeAddressPlaceId: undefined })).toHaveLength(0);
+    });
   });
 
   it("flags missing business purpose", () => {
