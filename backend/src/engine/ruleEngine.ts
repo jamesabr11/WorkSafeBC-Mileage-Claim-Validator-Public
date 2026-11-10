@@ -28,7 +28,8 @@ export function calculateLeg(leg: Leg, homeToAssignedKm: number): LegResult {
     case "nil":
       return {
         km: 0,
-        reason: "Regular commute to assigned office. Not reimbursed.",
+        reason:
+          "Regular commute between home and the assigned office. Not reimbursed.",
       };
     case "incremental_excess": {
       const km = round(Math.max(0, leg.legKm - homeToAssignedKm));
@@ -51,6 +52,12 @@ export function calculateLeg(leg: Leg, homeToAssignedKm: number): LegResult {
         reason: `Lesser of ${leg.legKm} km from home and ${leg.officeToLocationKm} km from the assigned office.`,
       };
     }
+    case "transport_leg":
+      return {
+        km: 0,
+        reason:
+          "Only distance driven is reimbursed. Travel between terminals (ferry, flight, etc.) is not. The ticket cost is claimed separately.",
+      };
     case "full_mileage":
       return { km: round(leg.legKm), reason: "Full mileage." };
   }
