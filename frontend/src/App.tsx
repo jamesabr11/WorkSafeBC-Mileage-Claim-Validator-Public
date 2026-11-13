@@ -139,7 +139,7 @@ export default function App() {
       assignedOffice: "",
       date: "",
       purpose: "",
-      route: [emptyPoint], // Origin, Stop 1, etc.
+      route: [emptyPoint, emptyPoint], // Origin, Stop 1, etc.
       claimedDistance: ""
     },
   });
@@ -473,7 +473,7 @@ export default function App() {
                       </p>
                     )}
 
-                    {count > 1 && index > 0 && (
+                    {count > 2 && index > 0 && (
                       <button type="button" onClick={ () => remove(index) }>
                         Remove { label.toLowerCase() }
                       </button>
