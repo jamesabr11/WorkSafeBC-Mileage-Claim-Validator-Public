@@ -32,6 +32,6 @@ export function checkClaimedDistance(
 
   return {
     status: "outside_range",
-    message: `You entered ${claimedKm} km. Routes for this trip are ${shortest} to ${longest} km.`,
+    message: `You entered ${claimedKm} km on the odometer. Routes for this trip are ${shortest} to ${longest} km.`,
   };
 }

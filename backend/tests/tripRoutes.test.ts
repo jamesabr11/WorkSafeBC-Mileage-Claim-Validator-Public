@@ -42,7 +42,10 @@ test("trip with a stop returns each leg and combined routes (mock mode)", async 
     { date: "2026-10-13", departureTime: "08:00" },
   );
   assert.equal(trip.source, "mock");
-  assert.deepEqual(trip.legs.map((l) => l.label), ["Origin to Stop 1", "Stop 1 to Stop 2"]);
+  assert.deepEqual(
+    trip.legs.map((l) => l.label),
+    ["Origin to Stop 1", "Stop 1 to Stop 2"],
+  );
   assert.equal(trip.legs[0].shortestIndex, 0);
   assert.equal(trip.combinedRoutes.length, 3);
   assert.equal(trip.totalShortestKm, 38);
@@ -54,8 +57,16 @@ test("each leg uses the departure time of the point it starts from", async () =>
   const trip = await getTripRoutes(
     [
       { type: "home", address: "Home", departureTime: "08:00" },
-      { type: "non-worksafebc", address: "Client site", departureTime: "10:30" },
-      { type: "non-assigned-office", address: "Burnaby office", departureTime: "" },
+      {
+        type: "non-worksafebc",
+        address: "Client site",
+        departureTime: "10:30",
+      },
+      {
+        type: "non-assigned-office",
+        address: "Burnaby office",
+        departureTime: "",
+      },
       { type: "home", address: "Home" },
     ],
     { date: "2026-10-13", departureTime: "07:00" },
@@ -76,6 +87,7 @@ test("rules engine gives the same results as with the original stub (mock mode)"
     homeAddress: "Home",
     assignedOfficeAddress: "Surrey office",
     claimedDistance: "19",
+    odometer: "19",
   });
   assert.equal(report.legs[0].drivenKm, 19);
   assert.equal(report.legs[0].km, 19);

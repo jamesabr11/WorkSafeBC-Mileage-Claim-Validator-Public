@@ -5,7 +5,12 @@ import { runClaim } from "./engine/runClaim";
 import { getTripRoutes, type TripPoint } from "./engine/tripRoutes"; // [google-routes] added
 import { routesMode } from "./engine/googleRoutes"; // [google-routes] added
 import { validateAddresses } from "./engine/googleAddressValidation"; // [address-validation] added
-import { addressValidationSchema, claimSchema, placeSelectionSchema, placeSuggestionSchema } from "./validation/claimSchema"; // [places] added placeSelectionSchema, placeSuggestionSchema
+import {
+  addressValidationSchema,
+  claimSchema,
+  placeSelectionSchema,
+  placeSuggestionSchema,
+} from "./validation/claimSchema"; // [places] added placeSelectionSchema, placeSuggestionSchema
 import { placesMode, selectPlace, suggestPlaces } from "./engine/googlePlaces"; // [places] added
 import { manualAddressFlags } from "./engine/manualAddressFlags"; // [places] added
 import { validateClaim } from "./validation/validateClaim";
@@ -74,10 +79,16 @@ app.post("/api/claims/validate", (req, res) => {
 app.post("/api/addresses/validate", async (req, res) => {
   const parsed = addressValidationSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Please send 1 to 10 addresses, each under 280 characters." });
+    res
+      .status(400)
+      .json({
+        error: "Please send 1 to 10 addresses, each under 280 characters.",
+      });
     return;
   }
-  res.json(await validateAddresses(parsed.data.addresses, parsed.data.regionCode));
+  res.json(
+    await validateAddresses(parsed.data.addresses, parsed.data.regionCode),
+  );
 });
 
 // [places] added: address and place suggestions while typing.
@@ -85,7 +96,9 @@ app.post("/api/addresses/validate", async (req, res) => {
 app.post("/api/places/autocomplete", async (req, res) => {
   const parsed = placeSuggestionSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Please send 3 to 278 characters to search for." });
+    res
+      .status(400)
+      .json({ error: "Please send 3 to 278 characters to search for." });
     return;
   }
   const { input, kind, sessionToken } = parsed.data;
@@ -100,7 +113,9 @@ app.post("/api/places/select", async (req, res) => {
     res.status(400).json({ error: "placeId is required" });
     return;
   }
-  res.json({ ok: await selectPlace(parsed.data.placeId, parsed.data.sessionToken) });
+  res.json({
+    ok: await selectPlace(parsed.data.placeId, parsed.data.sessionToken),
+  });
 });
 
 // Takes the claim, runs the rules engine, returns the per-leg results.
@@ -119,6 +134,7 @@ app.post("/api/validate", async (req, res) => {
     date: b.date === undefined ? undefined : String(b.date),
     departureTime:
       b.departureTime === undefined ? undefined : String(b.departureTime),
+    odometer: b.odometer === undefined ? undefined : String(b.odometer),
   });
 
   // Anomaly flags. Needs the employee's name and the date; skipped if either is missing.

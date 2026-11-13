@@ -26,6 +26,7 @@ export interface ClaimInput {
   claimedDistance: string; // total for the whole trip, as typed
   date?: string; // [google-routes] added: "YYYY-MM-DD", for traffic estimates
   departureTime?: string; // [google-routes] added: "HH:mm", used when a point has no departureTime
+  odometer?: string; // distance driven, as typed
 }
 
 export interface LegReport {
@@ -49,10 +50,14 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
   const { route, homeAddress, assignedOfficeAddress } = input;
   const departure = { date: input.date, departureTime: input.departureTime }; // [google-routes] added
   // [stop-times] added: the trip starts when the employee left the origin
-  const tripStart = route[0] ? legDepartureInput(route[0], departure) : departure;
+  const tripStart = route[0]
+    ? legDepartureInput(route[0], departure)
+    : departure;
   // [google-routes] was: getRouteKms(homeAddress, assignedOfficeAddress)[0];
   // [stop-times] was: getRouteKms(homeAddress, assignedOfficeAddress, departure)
-  const homeToAssigned = (await getRouteKms(homeAddress, assignedOfficeAddress, tripStart))[0];
+  const homeToAssigned = (
+    await getRouteKms(homeAddress, assignedOfficeAddress, tripStart)
+  )[0];
 
   const legs: LegReport[] = [];
   const shortest: number[] = [];
@@ -88,7 +93,9 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
     const legKm = routes[0];
     // [google-routes] was: getRouteKms(assignedOfficeAddress, b.address)[0];
     // [stop-times] was: getRouteKms(assignedOfficeAddress, b.address, departure)
-    const officeToLocationKm = (await getRouteKms(assignedOfficeAddress, b.address, legDeparture))[0];
+    const officeToLocationKm = (
+      await getRouteKms(assignedOfficeAddress, b.address, legDeparture)
+    )[0];
     const result: LegResult = calculateLeg(
       { from, to, legKm, officeToLocationKm },
       homeToAssigned,
@@ -96,17 +103,17 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
     legs.push({ label, km: result.km, reason: result.reason, drivenKm: legKm });
   }
 
-  const claimed = Number(input.claimedDistance);
+  const driven = Number(input.odometer ?? "");
   const distanceCheck: DistanceCheckResult =
     !allHaveRoutes ||
     legs.length === 0 ||
-    !Number.isFinite(claimed) ||
-    input.claimedDistance.trim() === ""
+    !Number.isFinite(driven) ||
+    (input.odometer ?? "").trim() === ""
       ? {
           status: "cannot_check",
-          message: "Could not check the claimed distance against routes.",
+          message: "Could not check the odometer distance against routes.",
         }
-      : checkClaimedDistance(claimed, [
+      : checkClaimedDistance(driven, [
           round(shortest.reduce((s, n) => s + n, 0)),
           round(longest.reduce((s, n) => s + n, 0)),
         ]);
