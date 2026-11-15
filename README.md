@@ -1,65 +1,59 @@
 # WorkSafeBC Mileage Validator
 
-A standalone proof-of-concept web application for validating WorkSafeBC mileage claims against selected travel policy rules.
+A standalone proof-of-concept web application that checks WorkSafeBC mileage claims against selected travel policy rules before they are submitted.
+
+## Table of Contents
+
+1. [Project Overview](#project-overview)
+2. [Key Features](#key-features)
+3. [Travel Policy Rules](#travel-policy-rules)
+4. [Technology Stack](#technology-stack)
+5. [Application Architecture](#application-architecture)
+6. [Project Structure](#project-structure)
+7. [Prerequisites and Installation](#prerequisites-and-installation)
+8. [Environment Configuration](#environment-configuration)
+9. [Running the Application](#running-the-application)
+10. [API Integration and Workflow](#api-integration-and-workflow)
+11. [Testing](#testing)
+12. [Known Limitations](#known-limitations)
+13. [Open Questions for the Sponsor](#open-questions-for-the-sponsor)
 
 ## Project Overview
 
-WorkSafeBC employees submit Travel & Business Expense (TBE) forms to claim mileage and other business expenses. Mileage claims may contain missing information, incorrect distances, duplicate entries, or other issues that require manual review by Accounting.
+WorkSafeBC employees submit Travel & Business Expense (TBE) forms to claim mileage and other business expenses. Mileage claims can contain missing information, incorrect distances, duplicate entries, or other issues that Accounting has to review by hand.
 
-This project explores a pre-submission validation tool that can identify potential issues before a TBE claim is submitted.
+This tool checks a claim **before** it is submitted, so employees can fix common problems early and reduce back-and-forth with Accounting.
 
-The goal is to help employees correct common mileage issues earlier and reduce avoidable back-and-forth with Accounting.
+**Objectives**
 
-## Project Goals
+* Validate required mileage claim information.
+* Compare the claimed distance with a calculated driving distance.
+* Apply selected travel policy rules (see [Travel Policy Rules](#travel-policy-rules)).
+* Flag unusual or potentially anomalous entries, without ever rejecting a claim automatically.
+* Give clear, actionable feedback so employees can correct problems themselves.
 
-The proof of concept will explore:
+**Scope:** mileage within Travel & Business Expense forms only. This is a standalone proof of concept; it does not integrate with WorkSafeBC production systems and should only use synthetic, sample, or de-identified data.
 
-* Validating required mileage claim information
-* Checking claimed mileage against a calculated distance
-* Applying selected travel policy rules
-* Detecting unusual or potentially anomalous mileage entries
-* Providing clear feedback about identified issues
-* Helping employees correct problems before submission
+## Key Features
 
-## Project Scope
-
-The initial focus is mileage-related claims within Travel & Business Expense forms.
-
-The project is a standalone proof of concept and will not integrate with WorkSafeBC's existing production systems.
-
-The final implementation may use synthetic, sample, or de-identified data.
-
-## Planned Features
-
-### Must Have
-
-* Validate mileage claims before submission
-* Verify travel distance and route
-* Detect unusual or anomalous claims
-
-### High Priority
-
-* Provide actionable feedback to employees
-
-### Medium Priority
-
-* Provide contextual travel policy guidance
-
-### Feature Details
-
-* **Validate claims before submission:** check for missing origin, destination, purpose, or other required information, duplicate entries, values outside expected ranges, and entries that may not meet travel policy. Identify the affected entry and explain what to correct.
-* **Verify travel distance and route:** compare the claimed distance with a calculated distance, flag differences beyond an agreed tolerance, and show both values. Support common scenarios involving home, assigned office, and work-related destinations.
-* **Detect unusual or anomalous claims:** flag unusually high mileage, duplicate or near-duplicate entries, multiple claims for the same trip, distances that don't match the entered destinations, and incomplete information. Every flag includes a reason, and a flag never rejects a claim automatically.
-* **Provide actionable feedback:** explain each issue in plain language, name the relevant rule, and recommend a corrective action.
-* **Provide contextual travel policy guidance:** short, relevant explanations of the policy requirement behind each flag.
+| Feature | What it does |
+| --- | --- |
+| **Claim validation** | Checks for missing origin, destination, purpose, or departure times, future dates, out-of-range values, and invalid distances. Each message names the affected entry and what to correct. The form runs the same checks live as the employee types (`frontend/src/validateClaim.ts`); the backend repeats them with Zod (`backend/src/validation/`). |
+| **Address autocomplete (Google Places)** | Address fields suggest matching places while the employee types. A suggestion must be picked, or the employee ticks **I can't find this address** and describes the location. |
+| **Address validation (Google Address Validation)** | Addresses entered by hand are checked and classified `ACCEPT`, `CONFIRM`, or `FIX` before the claim continues. |
+| **Distance calculation (Google Routes)** | Up to three driving routes per leg, with distance and travel time with and without traffic. Compared with the claimed (odometer) distance. |
+| **Route map (Google Maps JavaScript API)** | An interactive map of the route used for the distance check, with markers in trip order. |
+| **Rules engine** | Classifies each leg by trip type and calculates the reimbursable distance (see [Travel Policy Rules](#travel-policy-rules)). |
+| **Anomaly flags** | Flags unusually high mileage, duplicate or near-duplicate entries, and addresses the employee entered by hand. Every flag includes a reason. |
+| **Feedback** | Errors, warnings, and flags are shown in plain language with the rule behind them. |
 
 ## Travel Policy Rules
 
-The rules below are summarized from the sponsor's travel policy (sections 4.4 to 4.6) and worked examples.
+Summarized from the sponsor's travel policy (sections 4.4 to 4.6) and worked examples.
 
 ### Mileage by Trip Type
 
-Each leg of a trip is classified by where it starts and ends. Location types are home, assigned office, non-assigned WorkSafeBC office, non-WorkSafeBC location, and travel terminal (airport, ferry terminal, or other transit terminal).
+Each leg is classified by where it starts and ends. Location types are home, assigned office, non-assigned WorkSafeBC office, non-WorkSafeBC location, and travel terminal (airport, ferry terminal, or other transit terminal).
 
 | From | To | Reimbursable distance |
 | --- | --- | --- |
@@ -74,60 +68,179 @@ Each leg of a trip is classified by where it starts and ends. Location types are
 | Non-assigned office | Non-assigned office | Full mileage |
 | Non-assigned office | Home | Distance beyond the normal commute (minimum 0) |
 
-Location-type combinations not listed above are flagged for Accounting review rather than calculated.
+Location-type combinations not listed are flagged for Accounting review rather than calculated.
 
 ### Other Policy Limits
 
-* Travellers are expected to use Google Maps to determine mileage, and are reimbursed for actual mileage driven.
+* Travellers use Google Maps to determine mileage and are reimbursed for actual mileage driven.
 * Driving more than 425 km one way (850 km round trip) on the first and last day of travel requires additional approval and an airfare comparison. Multi-stop itineraries where air travel isn't practical are exempt from the comparison.
 * The commute deduction applies only to daily commutes, not overnight travel.
 * Commute-related reimbursement is the greater of $5.00 per day or the mileage allowance.
 * Mileage is paid at the Appendix A rate per business kilometre, in Canadian dollars.
 
-## Technology
+## Technology Stack
 
-The project technology stack is currently being researched.
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React 19, TypeScript, Vite, React Hook Form |
+| **Backend** | Node.js, Express 5, TypeScript, Zod, `tsx` (dev server and test runner) |
+| **Google APIs** | Places API (New), Address Validation API, Routes API, Maps JavaScript API |
+| **Testing and tooling** | Node's built-in test runner (via `tsx`) and Vitest on the backend, Vitest on the frontend, ESLint |
 
-Potential technologies include:
+## Application Architecture
 
-* Frontend: React / TypeScript
-* Backend: Node.js or Python
-* Database: To be determined
-* Mapping / distance service: To be determined
-* Testing: To be determined
+```text
+Browser (React + Vite, :5173)                    Backend (Express, :3001)                 Google
+─────────────────────────────                    ────────────────────────                 ──────
+Claim form + live validation
+Address autocomplete  ───────────────────────►  /api/places/*                ─────────►   Places API (New)
+Validate Claim        ───────────────────────►  /api/addresses/validate      ─────────►   Address Validation API
+                      ───────────────────────►  /api/claims/validate  (Zod)
+                      ───────────────────────►  /api/validate  (rules engine) ────────►   Routes API
+                      ───────────────────────►  /api/routes                  ─────────►   Routes API (cached)
+Route map  ◄── polylines from /api/routes
+Route map  ──────────────────────────────────────────────────────────────────────────►   Maps JavaScript API (browser key)
+```
 
-The final technology choices will be based on project requirements, team experience, and technical research.
+| Component | Responsibility |
+| --- | --- |
+| `frontend/src/App.tsx` | The claim form and the validation workflow. |
+| `frontend/src/api.ts` | Request and response types, and the calls to the backend. |
+| `frontend/src/AddressAutocomplete.tsx` | Suggestion dropdown backed by the Places endpoints. |
+| `frontend/src/AddressReview.tsx` | Review screen for addresses Google marks `CONFIRM` or `FIX`. |
+| `frontend/src/DistanceResults.tsx` | Distance check, per-leg distances, suggested routes, and flags. |
+| `frontend/src/RouteMap.tsx`, `routeMapPlan.ts`, `mapsLoader.ts` | The route map, the data it draws, and the Maps JavaScript API loader. |
+| `backend/src/server.ts` | Express routes and `.env` loading. |
+| `backend/src/validation/` | Zod schemas and claim validation rules. |
+| `backend/src/engine/` | Rules engine, Google clients (`googleRoutes.ts`, `googleAddressValidation.ts`, `googlePlaces.ts`), multi-leg trips (`tripRoutes.ts`), anomaly checks, and the odometer check (`distanceCheck.ts`). |
 
-### Frontend (in use)
+Each Google service has its own API key. Backend keys stay on the server; only the Maps JavaScript key is exposed to the browser.
 
-The frontend demo page is built with:
+## Project Structure
 
-* React and TypeScript
-* Vite (development server and build tool)
-* React Hook Form (form handling)
+```text
+work-safebc-mileage-validator/
+├── backend/
+│   ├── src/
+│   │   ├── server.ts        Express app and endpoints
+│   │   ├── validation/      Claim schemas and validation
+│   │   └── engine/          Rules engine and Google API clients
+│   ├── tests/               Backend tests
+│   └── .env.example         Backend configuration template
+├── frontend/
+│   ├── src/                 React app, map, and frontend tests
+│   ├── public/              Static assets (favicon)
+│   └── .env.example         Frontend configuration template
+├── docs/  data/  tests/     Currently empty
+└── README.md
+```
 
-## Route Distance Verification (`feature/google-routes-distance`)
+## Prerequisites and Installation
 
-This branch replaces the backend's fake route distances (`routeStub.ts`) with the Google Routes API. It's built on `feature/trip-type-rules`, so the rules engine and `/api/validate` now use real distances.
+* [Node.js](https://nodejs.org) 22 LTS (or 20.19 or newer). Check with `node -v`.
+* Git
+* Google Cloud API keys for the features you want (see [Environment Configuration](#environment-configuration)). Without them the app still runs, with the limits described there.
 
-### What It Does
+```bash
+git clone <repo-url>
+cd work-safebc-mileage-validator
 
-* Returns up to three driving routes per leg, each with distance, travel time with and without traffic, a route summary, and a route line for maps.
-* Requests each leg separately, because Google doesn't return alternative routes when stops are included. The legs are then combined into up to three full-trip routes.
-* Accounts for the trip's date and time. Each leg uses the departure time from the point it starts at, so later legs use the time the employee left that stop. Google rejects past departure times for driving, so a past trip is moved to the same weekday and local Vancouver time in a later week (at least a day ahead). That gives Google's typical traffic for that time slot. Without a departure time, travel times ignore traffic. Distances are unaffected either way.
-* Reuses results for identical requests, so the same pair of addresses in one claim only costs one Google call.
-* Runs in mock mode when no API key is set. Mock mode returns the same 19, 20, and 21 km values as the original stub.
+cd backend && npm install && cd ..
+cd frontend && npm install && cd ..
+```
 
-### Setup
+Run `npm install` again in a folder whenever its `package.json` changes.
 
-1. Create a Google Cloud project with billing, enable the **Routes API**, and create an API key restricted to the Routes API. Set a daily quota cap on the Routes API to prevent unexpected charges.
-2. Copy `backend/.env.example` to `backend/.env` and set `GOOGLE_MAPS_API_KEY`. This key is only for the Routes API; address checks use their own key (see [Address Verification](#address-verification)). The `.env` file is ignored by git and must never be committed.
-3. From `backend/`, run `npm install`, then `npm run dev`. The console shows whether routes are coming from `google` or `mock`.
-4. Run `npm test` to run the backend tests. They use mocked Google responses and don't need a key.
+## Environment Configuration
 
-### Endpoints
+Copy each `.env.example` to `.env` in the same folder and fill in your own keys. `.env` files are ignored by git. **Never commit keys or other secrets.**
 
-Both endpoints take the same request body. `date` and the departure times are optional. Each route point's `departureTime` is when the employee left it; the final destination doesn't need one. A top-level `departureTime` is used for any point without its own.
+### Backend (`backend/.env`)
+
+Each Google API has its own key, restricted in Google Cloud to that API only. No key falls back to another's. Set a daily quota cap on each API to prevent unexpected charges.
+
+| Variable | Purpose | Restrict the key to |
+| --- | --- | --- |
+| `GOOGLE_MAPS_API_KEY` | Distance calculation (`googleRoutes.ts`) | Routes API |
+| `GOOGLE_ADDRESS_VALIDATION_API_KEY` | Address checks (`googleAddressValidation.ts`) | Address Validation API |
+| `GOOGLE_PLACES_API_KEY` | Address suggestions (`googlePlaces.ts`) | Places API (New) |
+| `ROUTES_MODE` | `google` or `mock`. Blank uses Google when the key is set, otherwise mock | n/a |
+| `ADDRESS_VALIDATION_MODE` | `mock` skips address checks for local work. Blank otherwise | n/a |
+| `PLACES_MODE` | `mock` returns a few sample suggestions. Blank otherwise | n/a |
+| `PORT` | Backend port (default `3001`) | n/a |
+
+Behaviour without keys:
+
+* **Routes:** mock mode returns fixed distances of 19, 20, and 21 km, with no route line, so the map is hidden.
+* **Address validation:** a missing key stops the claim at the address step, with the reason in the backend console. Use `ADDRESS_VALIDATION_MODE=mock` for local work.
+* **Places:** no suggestions appear (reason in the backend console), so employees can only use **I can't find this address**. Use `PLACES_MODE=mock` for sample suggestions.
+* `ADDRESS_VALIDATION_MODE=mock` and `PLACES_MODE=mock` are ignored when `NODE_ENV=production`, so unverified addresses can't pass in a real deployment.
+
+### Frontend (`frontend/.env`)
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_GOOGLE_MAPS_API_KEY` | Browser key for the route map. Enable **Maps JavaScript API**, restrict the key by HTTP referrer (for example `http://localhost:5173/*` and the production origin) and to Maps JavaScript API only. Don't reuse the backend keys. Without it, the map is replaced by a short note and everything else works. |
+| `VITE_API_URL` | Optional. Backend address (default `http://localhost:3001`) |
+
+### Security Notes
+
+* Vite exposes every `VITE_` variable to the browser, so only the referrer-restricted Maps key belongs in the frontend.
+* Backend keys are read only by the server and are never sent to the browser.
+* Restart the backend after editing `backend/.env`, and restart the Vite dev server after editing `frontend/.env`.
+
+## Running the Application
+
+Use two terminals.
+
+```bash
+# Terminal 1: backend
+cd backend
+npm run dev        # http://localhost:3001
+```
+
+```bash
+# Terminal 2: frontend
+cd frontend
+npm run dev        # http://localhost:5173
+```
+
+The backend console shows whether routes and places are using `google` or `mock`. Press `Ctrl+C` to stop either server.
+
+| Command | Folder | What it does |
+| --- | --- | --- |
+| `npm run dev` | backend, frontend | Starts the dev server with live reload |
+| `npm run build` | backend, frontend | Type-checks and builds. Run before pushing |
+| `npm start` | backend | Runs the compiled backend from `dist/` (after `npm run build`) |
+| `npm run preview` | frontend | Serves the production build locally |
+
+**Troubleshooting**
+
+* `npm: command not found`: install Node.js and reopen your terminal.
+* `Could not find package.json`: you are in the wrong folder.
+* The page looks unstyled: the WorkSafeBC stylesheet loads from the internet, so check your connection.
+* Port already in use: Vite offers the next free port. Use the address it prints.
+
+## API Integration and Workflow
+
+### Validate Claim Workflow
+
+When the employee clicks **Validate Mileage Claim**:
+
+1. **Form checks.** The form's own checks must pass first.
+2. **Address checks.** Addresses entered by hand are sent to `/api/addresses/validate`.
+   * `CONFIRM` results go to a review screen. `FIX` results ask the employee to correct the form.
+   * Addresses picked from suggestions already exist in Google and skip this step, as do WorkSafeBC offices (a fixed list) and travel terminals.
+   * Approved addresses are remembered, so they aren't checked again on the next click.
+3. **Claim validation.** `/api/claims/validate` runs the Zod checks. Errors stop the process.
+4. **Rules and routes.** `/api/validate` (rules engine) and `/api/routes` (route details) run with the same request body.
+5. **Results.** The distance check, per-leg reimbursable distances, flags, suggested routes, and the route map are shown. The map appears only when all of the above succeed and every leg has a route line.
+
+If the claim changes after validation, the results are marked out of date and the map is hidden until the employee validates again.
+
+### Request Body
+
+`/api/validate` and `/api/routes` take the same body, built in `frontend/src/api.ts`. `date` and the departure times are optional. Each point's `departureTime` is when the employee left it; the final destination doesn't need one. A top-level `departureTime` is used for any point without its own.
 
 ```json
 {
@@ -143,287 +256,116 @@ Both endpoints take the same request body. `date` and the departure times are op
 }
 ```
 
-* `POST /api/validate`: the existing rules engine endpoint. The response shape is unchanged.
-* `POST /api/routes`: the full route details. For each leg, it returns the departure time used, the route options, which option is shortest and which is fastest, and any error. For the whole trip, it returns the combined routes, the shortest and longest total distance, and how the departure time was handled. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored here.
+The frontend sends both the raw form values (`location`, `assignedOffice`) for claim validation and the resolved addresses (`address`, `assignedOfficeAddress`) for the rules engine and Routes; each endpoint ignores fields it doesn't use. How an address was entered travels with the claim: `homeAddressPlaceId`, `homeAddressManualEntry`, and `homeAddressManualNote` for the home address, and `placeId`, `manualEntry`, and `manualNote` on each route point.
 
-### Frontend Connection
+### Endpoints
 
-* The origin and every stop except the final destination have a departure time field (`<input type="time">`). Its value is already `"HH:mm"` in 24-hour time, which is the format the backend expects. A stop's departure time must be later than the previous one; the form and the backend validation both reject it otherwise.
-* The request sends each point's `departureTime`, plus the origin's time as the top-level `departureTime`.
-* When the form's own checks pass, **Validate Mileage Claim** checks typed addresses first (see [Address Verification](#address-verification)). It then sends one request body (built in `frontend/src/api.ts`) to `/api/claims/validate`. If that passes, it sends the same body to `/api/validate` and `/api/routes`, and shows the distance check, per-leg reimbursable distances, and suggested routes.
-* The request body includes both the raw form values (`location`, `assignedOffice`) for claim validation and the resolved addresses (`address`, `assignedOfficeAddress`) for the rules engine and Google Routes. Each endpoint ignores the fields it doesn't use.
-* The frontend calls `http://localhost:3001` by default. Set `VITE_API_URL` in `frontend/.env` to use a different backend address.
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | Health check (`{ "status": "ok" }`) |
+| `POST /api/places/autocomplete` | Address suggestions |
+| `POST /api/places/select` | Ends a Places billing session when a suggestion is picked |
+| `POST /api/addresses/validate` | Google address check: `ACCEPT`, `CONFIRM`, or `FIX` |
+| `POST /api/claims/validate` | Checks the form's fields for missing or invalid information |
+| `POST /api/validate` | Rules engine with Google distances |
+| `POST /api/routes` | Route options for each leg, and combined trip routes |
 
-### Changes to the Rules Engine Code (Let Austin Know)
+### Google Places (Address Suggestions)
 
-These are minimal edits to code from `feature/trip-type-rules` so it can use real Google distances. Each edited line is marked with a `[google-routes]` comment.
+* Every address field (home, non-WorkSafeBC locations, travel terminals) suggests places as the employee types. Suggestions start after 3 characters and a 300 ms pause, and older requests are cancelled.
+* Results are limited to Canada and favour B.C. Travel terminal fields suggest only airports, ferry terminals, and train, bus, and transit stations.
+* Only exact addresses and places can be picked. Suggestions that are only a street or area are labelled "(not an exact address)", and picking one asks the employee to check the number or enter the address by hand.
+* A picked suggestion shows **Matched to a Google address.** Editing the text clears the match. The form and `/api/claims/validate` both reject a typed address that is neither picked nor entered by hand.
+* Each address field uses a session token. Picking a suggestion makes the cheapest Place Details request (place ID only) to end the session, so the typing requests are billed as one session.
+* The dropdown works with mouse and keyboard and shows "Powered by Google", which Google requires.
+* `POST /api/places/autocomplete` takes `{ "input", "kind": "address" | "terminal", "sessionToken" }` (`input` 3 to 278 characters; `kind` defaults to `address`) and returns up to 5 suggestions as `{ source, suggestions: [{ placeId, text, mainText, secondaryText, precise }], error }`. Failures return no suggestions and a plain-language `error`, never a server error. `POST /api/places/select` takes `{ "placeId", "sessionToken" }` and returns `{ "ok": true | false }`.
 
-* [ ] `routeStub.ts`: `getRouteKms()` now calls Google through `googleRoutes.ts`, is async, and takes an optional departure date and time. It returns the same `number[]` (km, Google's default route first, empty on failure).
-* [ ] `runClaim.ts`: `runClaim()` is now async and awaits each `getRouteKms()` call. `ClaimInput` has optional `date` and `departureTime` fields, which are passed to every route lookup.
-* [ ] `server.ts`: loads `backend/.env`, awaits `runClaim()`, passes `date` and `departureTime` through, and adds `POST /api/routes`.
-* [ ] `package.json`: adds an `npm test` script. No new packages were added.
+**Addresses Google can't find** (worksites, rural properties, new subdivisions): the employee ticks **I can't find this address**, types the address, and describes where it is. These are still sent through Address Validation, but a `FIX` result doesn't stop the claim. `/api/validate` adds a `manual_address` flag with the employee's note under **Flagged for Review** (`manualAddressFlags.ts`), and if Routes can't find the address either, that leg shows "Could not get a distance. Needs review."
 
-Per-stop departure times (`feature/stop-departure-times-fix`), marked with a `[stop-times]` comment:
+### Google Address Validation
 
-* [ ] `runClaim.ts`: `ClaimPoint` has an optional `departureTime`. Each leg's Google lookups use the departure time of the point the leg starts from, and the home-to-assigned-office lookup uses the origin's time. Points without a time fall back to the claim's `departureTime`.
+`POST /api/addresses/validate` takes `{ "addresses": ["..."], "regionCode": "CA" }`: up to 10 addresses, with `regionCode` optional and defaulting to `CA`. Each result has a `verdict`, `standardizedAddress`, `incomplete`, `corrected`, and `uncertain` flags, plain-language `reasons`, and an `error`, in the same order as the request. The home address is checked even when it isn't on the route, because the commute rules use it.
 
-Found while testing with real Google distances (rules engine logic, not changed):
+| Verdict | Meaning | What the employee sees |
+| --- | --- | --- |
+| `ACCEPT` | Nothing needs review | Nothing; the claim continues with the address as typed |
+| `CONFIRM` | Google corrected something or couldn't confirm every part | The suggested address, with **Use suggested address** and **Keep what I entered** |
+| `FIX` | Parts are missing or wrong | A request to correct the address in the form |
+| `null` with `error` | Key not set, Google unreachable, or Google returned an error | The reason; click **Validate Mileage Claim** to retry |
+| `null`, no `error` | Mock mode | A note that addresses weren't verified; the claim continues |
 
-* [ ] **What "claimed distance" means.** The distance check compares the claimed distance with the distance driven. In sponsor Example 3, entering the reimbursable 34.7 km gets flagged as outside the 60.55 to 68.99 km driving range. Decide whether the form asks for the distance driven or the distance claimed for reimbursement, and label the field to match.
-* [ ] **Missing home address blocks every leg.** `runClaim()` needs the home-to-assigned-office distance before calculating any leg. Without a home address, even full-mileage legs such as office to office return "Could not get a distance." The old stub hid this because it returned distances for empty addresses.
+The verdict comes from Google's `possibleNextAction`, except that an `ACCEPT` becomes `CONFIRM` when Google added, replaced, or respelled parts of the address, or couldn't confirm them. That field is in Preview, so when it's absent the verdict follows Google's published logic for the other response fields: only an address validated to `PREMISE` or `SUB_PREMISE` can be `ACCEPT`, and anything less specific, such as `BLOCK`, is `CONFIRM`.
 
-### Not Yet Included
+### Google Routes (Distances)
 
-* Round-trip calculation.
-* Address autocomplete (Google Places).
-* Flags for BC statutory holidays, ferry distance, tolls, and address partial matches.
+* Each leg is requested separately, because Google doesn't return alternative routes when stops are included. The legs are then combined into up to three full-trip routes, fastest first, in the order the stops were entered.
+* Each leg returns up to three routes with distance, travel time with and without traffic, a summary, and an encoded route line.
+* **Departure time:** each leg uses the time the employee left the point it starts at. Google rejects past departure times for driving, so a past trip is moved to the same weekday and local Vancouver time in a later week (at least a day ahead), which gives Google's typical traffic for that slot. Without a departure time, travel times ignore traffic. Distances are unaffected either way. A stop's departure time must be later than the previous one.
+* Results are cached for identical requests, so the same pair of addresses in one claim costs one Google call.
+* **Distance check:** the claimed (odometer) distance is compared with the range from the shortest to the longest route for each leg, summed over the trip, with a 2 km tolerance (`distanceCheck.ts`). If any leg has no route, the check is skipped.
+* `POST /api/routes` returns, per leg, the departure time used, the route options, which is shortest and fastest, and any error. For the trip, it returns the combined routes, the shortest and longest totals, and how the departure time was handled. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored there.
+* The rules engine calls Google through `routeStub.ts` (`getRouteKms()`), which returns kilometres for each leg's default (first) route. Lines changed for the Routes integration are marked `[google-routes]` in `server.ts`, `runClaim.ts`, and `routeStub.ts`.
 
-### Open Questions for the Sponsor
+### Route Map (Google Maps JavaScript API)
+
+After a successful validation, an interactive map shows the route the claim was checked against: each leg's default route, with markers A, 1, 2 … B in trip order, fitted to the view and zoomable. It reuses the route lines from `/api/routes`, so no extra route is requested and the distances can't differ from the check. The map is hidden in mock mode or if any leg failed, and a short message appears instead if the key is missing or Google rejects it. The Maps JavaScript API script is loaded by `frontend/src/mapsLoader.ts`.
+
+## Testing
+
+**Backend** (from `backend/`)
+
+```bash
+npm test          # runs the node:test suites, then the Vitest claim validation suite
+npm run build     # type-check
+```
+
+**Frontend** (from `frontend/`)
+
+```bash
+npm test          # Vitest
+npm run lint      # ESLint
+npm run build     # type-check and production build
+```
+
+Tests mock Google responses, so no API keys are needed.
+
+| Area | Coverage |
+| --- | --- |
+| Rules engine | Trip-type rules, sponsor worked examples, and rule coverage (`ruleEngine`, `examples`, `ruleCoverage`) |
+| Routes | Google client, caching, errors, mock mode, departure times, and multi-leg combining (`googleRoutes`, `tripRoutes`, `departureTime`) |
+| Distance and anomalies | Odometer range check and anomaly flags (`distanceCheck`, `anomalyChecks`, `manualAddressFlags`) |
+| Addresses | Address Validation verdicts and Places suggestions (`addressValidation`, `googlePlaces`) |
+| Claim validation | Zod schema and claim rules (`validateClaim`) |
+| Frontend map | Map data and ordering (`routeMapPlan`) and the Maps API loader, including failure and retry (`mapsLoader`) |
+
+Manual check of the API (use a date later than today so the future-date error appears):
+
+```bash
+curl http://localhost:3001/api/health
+
+curl -s -X POST http://localhost:3001/api/claims/validate \
+  -H "Content-Type: application/json" \
+  -d '{"name":"","homeAddress":"","assignedOffice":"","date":"2099-01-01","purpose":"","route":[{"type":"home","location":""}],"claimedDistance":"-50"}'
+```
+
+The second request should return `"valid": false` with 6 errors (future date, missing origin departure time, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office). On Windows, run these in Git Bash; PowerShell handles the JSON quotes differently.
+
+Visual checks of the map (rendering, markers, zoom and pan, mobile layout) need a real Maps key and a browser; they aren't covered by automated tests.
+
+## Known Limitations
+
+* **Backend build fails:** `npm run build` in `backend/` reports `Cannot find module 'pg'`. `src/db.ts` imports `pg`, which isn't in `package.json`, and nothing else imports `db.ts` yet.
+* **Missing home address blocks every leg:** the rules engine needs the home-to-assigned-office distance before calculating any leg, so without a home address even full-mileage legs return "Could not get a distance."
+* **"Claimed distance" is ambiguous:** the check compares the claimed distance with the distance driven. In sponsor Example 3, entering the reimbursable 34.7 km is flagged as outside the 60.55 to 68.99 km driving range. The form field's label should state which distance is expected.
+* **Not yet included:** round-trip calculation, and flags for BC statutory holidays, ferry distance, tolls, and address partial matches.
+* **Map:** the map shows only each leg's default route, not the alternatives, and uses Google's legacy `Marker`.
+* **Proof of concept:** no database or authentication; claim history for anomaly checks comes from sample data.
+
+## Open Questions for the Sponsor
 
 * Is the Google Routes API an acceptable source for the "use Google Maps" requirement? Its distances can differ slightly from the Google Maps app.
 * Is there an official rule for which route sets the expected distance? Example 10 chose "the southernmost route for consistency."
 * Is typical traffic for the same weekday and time acceptable, given Google can't look up traffic for past dates?
 * Should ferry crossings count as driven distance?
 * Should the return leg of a round trip be calculated separately?
-* The worked examples list home to the Surrey office as both 29.5 km and 19.5 km (Example 10). Which is correct? Example 3 also labels the Abbotsford distance as "Burnaby", Example 6 uses a Burnaby street address for the travel terminal, and Example 10 lists 52.9 km for two different legs.
-
-## Address Verification
-
-**Validate Mileage Claim** checks typed addresses with the Google Address Validation API before claim validation and route calculations run. The code is in `backend/src/engine/googleAddressValidation.ts`.
-
-### Setup
-
-Each Google API has its own key in `backend/.env`. No key falls back to another's.
-
-| Variable | Used for | Restrict the key in Google Cloud to |
-| --- | --- | --- |
-| `GOOGLE_MAPS_API_KEY` | Google Routes (`googleRoutes.ts`) | Routes API |
-| `GOOGLE_ADDRESS_VALIDATION_API_KEY` | Address checks (`googleAddressValidation.ts`) | Address Validation API |
-| `GOOGLE_PLACES_API_KEY` | Address suggestions (`googlePlaces.ts`) | Places API (New) |
-
-1. Enable the **Address Validation API** in Google Cloud, create a second API key restricted to it, and set a daily quota cap.
-2. Set `GOOGLE_ADDRESS_VALIDATION_API_KEY` in `backend/.env`.
-3. Restart the backend.
-
-Claims stop at the address step until this key is set and allowed to call the API. The failure reason is in the backend console.
-
-To work locally without a key, set `ADDRESS_VALIDATION_MODE=mock`. This is separate from `ROUTES_MODE`, and it's ignored when `NODE_ENV=production`, so unverified addresses can't pass in a real deployment.
-
-### What Gets Checked
-
-Only addresses the employee entered by hand with **I can't find this address** are checked. Addresses picked from [Address Suggestions](#address-suggestions) already exist in Google, so they skip this check.
-
-* The home address, even when it isn't on the route, because the commute rules use it.
-* Non-WorkSafeBC locations.
-* WorkSafeBC offices (a fixed list) and travel terminals (entered by name) aren't checked.
-* An address Google can't verify (`FIX`) goes ahead flagged for Accounting instead of stopping the claim, because the employee has already said Google doesn't have it.
-
-### Results
-
-`POST /api/addresses/validate` takes `{ "addresses": ["..."], "regionCode": "CA" }`, with up to 10 addresses. `regionCode` is optional and defaults to `CA`. Each result has a `verdict`, a `standardizedAddress`, `incomplete`, `corrected`, and `uncertain` flags, plain-language `reasons`, and an `error`. Results are in the same order as the addresses sent.
-
-| Verdict | Meaning | What the employee sees |
-| --- | --- | --- |
-| `ACCEPT` | Nothing needs review | Nothing. The check continues with the address as typed |
-| `CONFIRM` | Google corrected something or couldn't confirm every part | The suggested address, with **Use suggested address** and **Keep what I entered** |
-| `FIX` | Parts are missing or wrong | A request to correct the address in the form |
-| `null` with `error` | The key isn't set, Google couldn't be reached, or Google returned an error | The reason. Click **Validate Mileage Claim** to retry |
-| `null` with no `error` | Mock mode (`ADDRESS_VALIDATION_MODE=mock`) | A note that addresses weren't verified. The check continues |
-
-The verdict comes from Google's `possibleNextAction`, except that an `ACCEPT` becomes `CONFIRM` when Google added, replaced, or respelled parts of the address, or couldn't confirm them. That field is in Preview, so when it's absent the verdict comes from Google's published logic for the other response fields. In that case, only an address validated to `PREMISE` or `SUB_PREMISE` can be `ACCEPT`; anything less specific, such as `BLOCK`, is `CONFIRM`.
-
-## Address Suggestions
-
-Every field where the employee types an address (home address, non-WorkSafeBC locations, and travel terminals) suggests matching places from the Google Places API (New) while they type. The employee must pick a suggestion, or tick **I can't find this address** and describe the location. The code is in `backend/src/engine/googlePlaces.ts` and `frontend/src/AddressAutocomplete.tsx`.
-
-### Picking an Address
-
-* A picked suggestion shows **Matched to a Google address.** Changing the text afterwards clears the match, so it must be picked again.
-* Only exact addresses and places can be picked. When Google only knows the street or area (a whole street, neighbourhood, city, or postal code, or a street where that house number isn't known), the suggestion is labelled "(not an exact address)" and picking it asks the employee to check the number or enter the address by hand, since the distance would be vague.
-* Picked addresses already exist in Google, so they skip [Address Verification](#address-verification).
-* The form and the backend validation (`/api/claims/validate`) both reject a typed address that is neither picked nor entered by hand.
-
-### Addresses Google Can't Find
-
-Some places have no address in Google, such as worksites, rural properties, and new subdivisions. For these, the employee ticks **I can't find this address** (also shown at the bottom of the suggestion list), types the address, and describes where it is.
-
-* Address Verification checks these addresses. A suggested correction (`CONFIRM`) is shown for review as before, but an address Google can't verify (`FIX`) no longer stops the claim.
-* `/api/validate` adds a `manual_address` flag for each one, with the employee's note, so Accounting can check it. It appears under **Flagged for Review** with the other flags. The code is in `backend/src/engine/manualAddressFlags.ts`.
-* If Google Routes can't find the address either, that leg shows "Could not get a distance. Needs review."
-
-The claim request carries how each address was entered: `homeAddressPlaceId`, `homeAddressManualEntry`, and `homeAddressManualNote` for the home address, and `placeId`, `manualEntry`, and `manualNote` on each route point.
-
-### Setup
-
-1. Enable **Places API (New)** in Google Cloud, create an API key restricted to it, and set a daily quota cap.
-2. Set `GOOGLE_PLACES_API_KEY` in `backend/.env`.
-3. Restart the backend. The console shows `places: google`.
-
-Without a key, no suggestions appear (the reason is in the backend console), so employees can only use **I can't find this address**. To work locally without a key, set `PLACES_MODE=mock` for a few sample suggestions. It's ignored when `NODE_ENV=production`.
-
-### How It Works
-
-* Suggestions start after 3 characters, once typing pauses for 300 milliseconds. Older requests are cancelled.
-* Results are limited to Canada and favour B.C. Travel terminal fields only suggest airports, ferry terminals, and train, bus, and transit stations.
-* Each address field uses a session token. When a suggestion is picked, the backend makes the cheapest Place Details request (place ID only) to end the session, so the typing requests are billed as one session.
-* The dropdown works with the mouse or keyboard (arrow keys, Enter, Escape) and shows "Powered by Google", which Google requires when its results aren't shown on a Google map.
-
-### Endpoints
-
-* `POST /api/places/autocomplete` takes `{ "input": "8008 jade", "kind": "address" | "terminal", "sessionToken": "..." }`. `input` must be 3 to 278 characters; `kind` defaults to `address`. It returns `{ source, suggestions: [{ placeId, text, mainText, secondaryText, precise }], error }`, where `precise` is false for a whole street or area, with up to 5 suggestions. Failures return no suggestions and a plain-language `error`, never a server error.
-* `POST /api/places/select` takes `{ "placeId": "...", "sessionToken": "..." }` and returns `{ "ok": true | false }`.
-
-## Route Map
-
-After a successful validation, an interactive Google map shows the route the claim was checked against (each leg's default route, with markers A, 1, 2 … B in trip order). It reuses the polylines from the existing Routes call; no extra route is requested. The map is hidden in sample (mock) mode or if any leg failed.
-
-### Setup
-
-1. In Google Cloud, enable **Maps JavaScript API**.
-2. Create a **separate** API key for it. This key ships to the browser, so restrict it by HTTP referrer (e.g. `http://localhost:5173/*` and the production origin) and to **Maps JavaScript API** only. Don't reuse the server-side keys.
-3. Copy `frontend/.env.example` to `frontend/.env` and set `VITE_GOOGLE_MAPS_API_KEY`. Without it the map is replaced by a short note and everything else works as before.
-
-## Project Structure
-
-```text
-work-safebc-mileage-validator/
-├── README.md
-├── .gitignore
-├── docs/
-├── frontend/
-├── backend/
-├── data/
-└── tests/
-```
-
-
-## Development
-
-The project is currently in the planning and research phase.
-
-### Frontend demo page
-
-The `frontend/` folder contains a React form that validates a mileage claim as you fill it in. Nothing is sent anywhere; it only checks what you type.
-
-**Prerequisites**
-
-* [Node.js](https://nodejs.org) 22 LTS (or 20.19 or newer). Check with `node -v`.
-* Git
-
-**Set up and launch**
-
-```bash
-git clone <repo-url>
-cd work-safebc-mileage-validator/frontend
-npm install
-npm run dev
-```
-
-Open the address the terminal prints (usually http://localhost:5173). Press `Ctrl+C` in the terminal to stop the server.
-
-Run `npm install` again whenever someone adds a package (you will see changes to `package.json`).
-
-**Other commands** (run from the `frontend/` folder)
-
-| Command | What it does |
-|---|---|
-| `npm run dev` | Starts the demo page with live reload |
-| `npm run build` | Type-checks and builds for production. Run before pushing to catch errors |
-| `npm run lint` | Checks the code with oxlint |
-| `npm run preview` | Serves the production build locally |
-
-**Troubleshooting**
-
-* `npm: command not found`: install Node.js and reopen your terminal.
-* `Could not find package.json`: you are in the wrong folder. `cd` into `frontend`.
-* The page looks unstyled: the WorkSafeBC stylesheet loads from the internet, so check your connection.
-* Port already in use: Vite offers the next free port. Use the address it prints.
-
-## Backend Validation — Quick Test Guide
-
-Claim validation is part of the combined backend in `backend/`, alongside the rules engine and Google Routes endpoints. Its code is in `backend/src/validation/`.
-
-### 1. Install Dependencies and Run Tests
-
-From the repository root:
-
-```bash
-cd backend
-npm install
-npm test
-```
-
-`npm test` runs the Google Routes tests and the claim validation tests.
-
-### 2. Start the Server
-
-```bash
-npm run dev
-```
-
-The server runs at `http://localhost:3001`. Keep it running and open a second terminal for requests.
-
-| Endpoint | What it does |
-|---|---|
-| `GET /api/health` | Health check |
-| `POST /api/addresses/validate` | Checks addresses with Google: ACCEPT, CONFIRM, or FIX |
-| `POST /api/claims/validate` | Checks the form's fields for missing or invalid information |
-| `POST /api/validate` | Runs the rules engine with Google distances |
-| `POST /api/routes` | Returns Google route options for each leg |
-
-Run `npm run build` before pushing. It type-checks the code and catches errors such as missing imports that `npm run dev` and the tests don't report.
-
-### 3. Test the API
-
-On Windows, run these `curl` commands in Git Bash (installed with Git). PowerShell handles the quotes in the JSON differently.
-
-**Health check (GET):**
-
-```bash
-curl http://localhost:3001/api/health
-```
-
-**Test invalid claim (POST):**
-
-This example includes a future date, missing purpose, invalid distance, and incomplete route to demonstrate error and warning responses.
-
-```bash
-curl -s -X POST http://localhost:3001/api/claims/validate \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "",
-    "homeAddress": "",
-    "assignedOffice": "",
-    "date": "2026-11-20",
-    "purpose": "",
-    "route": [
-      {"type": "home", "location": ""}
-    ],
-    "claimedDistance": "-50"
-  }'
-```
-
-**Expected result:** `"valid": false`, with 6 errors (future date, missing origin departure time, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office).
-
-## Data and Privacy
-
-This repository should not contain confidential WorkSafeBC information, personal employee information, credentials, API keys, or other sensitive data.
-
-Only approved sample, synthetic, or de-identified data should be used during development.
-
-## Project Status
-
-**Current phase:** Planning, research, and project setup
-
-### Current Tasks
-
-* [x] Create source code repository
-* [x] Establish initial project structure
-* [x] Finalize technology stack
-* [x] Complete competitor research
-* [x] Complete project plan
-* [x] Complete risk register
-* [x] Confirm initial validation rules
-* [ ] Develop proof of concept
-* [ ] Test validation workflow
-* [ ] Prepare final demonstration
+* The worked examples contain inconsistencies: home to the Surrey office is listed as both 29.5 km and 19.5 km (Example 10), Example 3 labels the Abbotsford distance as "Burnaby", Example 6 uses a Burnaby street address for the travel terminal, and Example 10 lists 52.9 km for two different legs.
