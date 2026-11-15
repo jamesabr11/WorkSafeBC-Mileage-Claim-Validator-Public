@@ -26,6 +26,7 @@ import {
 import AddressAutocomplete from "./AddressAutocomplete";
 import AddressReview, { type ReviewItem } from "./AddressReview";
 import DistanceResults from "./DistanceResults";
+import RouteMap from "./RouteMap";
 
 type ServerState =
   | { status: "idle" }
@@ -586,6 +587,8 @@ export default function App() {
             )}
 
             {server.status === "done" && <DistanceResults report={ server.report } routes={ server.routes } />}
+
+            {server.status === "done" && !isStale && <RouteMap routes={ server.routes } />}
           </div>
         </section>
       </main>

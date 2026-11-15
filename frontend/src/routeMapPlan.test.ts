@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import type { TripLeg, TripRoutes } from "./api";
+import { planMap } from "./routeMapPlan";
+
+const leg = (from: string, to: string, poly: string | null, error: string | null = null): TripLeg => ({
+  label: "",
+  from: { address: from },
+  to: { address: to },
+  departure: { trafficAware: false, note: "" },
+  options: [
+    { distanceKm: 1, durationMinutes: 1, staticDurationMinutes: 1, trafficDelayMinutes: 0, description: "", encodedPolyline: poly },
+    { distanceKm: 2, durationMinutes: 2, staticDurationMinutes: 2, trafficDelayMinutes: 0, description: "", encodedPolyline: "alt" },
+  ],
+  shortestIndex: 0,
+  fastestIndex: 0,
+  error,
+});
+
+const trip = (legs: TripLeg[]): TripRoutes => ({
+  departure: { trafficAware: false, note: "" },
+  source: "google",
+  legs,
+  combinedRoutes: [],
+});
+
+describe("planMap", () => {
+  it("keeps stop order and draws each leg's default route", () => {
+    const plan = planMap(trip([leg("H", "S1", "p1"), leg("S1", "S2", "p2"), leg("S2", "O", "p3")]));
+    expect(plan?.paths).toEqual(["p1", "p2", "p3"]);
+    expect(plan?.stops).toEqual([
+      { label: "A", address: "H" },
+      { label: "1", address: "S1" },
+      { label: "2", address: "S2" },
+      { label: "B", address: "O" },
+    ]);
+  });
+
+  it("returns null when a polyline is missing (mock mode)", () => {
+    expect(planMap(trip([leg("H", "O", null)]))).toBeNull();
+  });
+
+  it("returns null when any leg failed or there are no legs", () => {
+    expect(planMap(trip([leg("H", "S", "p1"), leg("S", "O", "p2", "boom")]))).toBeNull();
+    expect(planMap(trip([]))).toBeNull();
+  });
+});

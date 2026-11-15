@@ -273,6 +273,16 @@ Without a key, no suggestions appear (the reason is in the backend console), so 
 * `POST /api/places/autocomplete` takes `{ "input": "8008 jade", "kind": "address" | "terminal", "sessionToken": "..." }`. `input` must be 3 to 278 characters; `kind` defaults to `address`. It returns `{ source, suggestions: [{ placeId, text, mainText, secondaryText, precise }], error }`, where `precise` is false for a whole street or area, with up to 5 suggestions. Failures return no suggestions and a plain-language `error`, never a server error.
 * `POST /api/places/select` takes `{ "placeId": "...", "sessionToken": "..." }` and returns `{ "ok": true | false }`.
 
+## Route Map
+
+After a successful validation, an interactive Google map shows the route the claim was checked against (each leg's default route, with markers A, 1, 2 … B in trip order). It reuses the polylines from the existing Routes call; no extra route is requested. The map is hidden in sample (mock) mode or if any leg failed.
+
+### Setup
+
+1. In Google Cloud, enable **Maps JavaScript API**.
+2. Create a **separate** API key for it. This key ships to the browser, so restrict it by HTTP referrer (e.g. `http://localhost:5173/*` and the production origin) and to **Maps JavaScript API** only. Don't reuse the server-side keys.
+3. Copy `frontend/.env.example` to `frontend/.env` and set `VITE_GOOGLE_MAPS_API_KEY`. Without it the map is replaced by a short note and everything else works as before.
+
 ## Project Structure
 
 ```text

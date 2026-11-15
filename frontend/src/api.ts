@@ -102,10 +102,13 @@ export interface RouteOption {
   staticDurationMinutes: number;
   trafficDelayMinutes: number;
   description: string;
+  encodedPolyline: string | null; // null in mock mode
 }
 
 export interface TripLeg {
   label: string;
+  from: { address: string };
+  to: { address: string };
   departure: { trafficAware: boolean; note: string };
   options: RouteOption[];
   shortestIndex: number | null;
