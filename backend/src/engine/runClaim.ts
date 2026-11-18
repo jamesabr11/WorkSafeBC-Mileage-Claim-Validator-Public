@@ -1,6 +1,6 @@
 import { calculateLeg, LegResult } from "./ruleEngine";
 import { checkClaimedDistance, DistanceCheckResult } from "./distanceCheck";
-import { getRouteKms } from "./routeStub";
+import { getRoutes, getRouteKms } from "./routeStub";
 import type { Location } from "./tripTypeRules";
 import { legDepartureInput } from "./tripRoutes"; // [stop-times] added
 
@@ -34,6 +34,7 @@ export interface LegReport {
   km: number | null;
   reason: string;
   drivenKm: number | null; // Google's distance for this leg
+  ferryKm?: number; // ferry crossing on this leg, not reimbursed
 }
 
 export interface ClaimReport {
@@ -73,7 +74,7 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
     const legDeparture = legDepartureInput(a, departure); // [stop-times] added: when the employee left point a
     // [google-routes] was: getRouteKms(a.address, b.address);
     // [stop-times] was: getRouteKms(a.address, b.address, departure)
-    const routes = await getRouteKms(a.address, b.address, legDeparture);
+    const routes = await getRoutes(a.address, b.address, legDeparture);
 
     if (!from || !to || routes.length === 0 || homeToAssigned === undefined) {
       allHaveRoutes = false;
@@ -86,21 +87,33 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
       continue;
     }
 
-    shortest.push(Math.min(...routes));
-    longest.push(Math.max(...routes));
+    shortest.push(Math.min(...routes.map((r) => r.drivenKm)));
+    longest.push(Math.max(...routes.map((r) => r.drivenKm)));
 
     // The form has one claimed total, so each leg uses Google's first (default) route.
-    const legKm = routes[0];
+    const legKm = routes[0].drivenKm;
+    const ferryKm = routes[0].ferryKm;
     // [google-routes] was: getRouteKms(assignedOfficeAddress, b.address)[0];
     // [stop-times] was: getRouteKms(assignedOfficeAddress, b.address, departure)
+    const locationAddress = to === "home" ? a.address : b.address;
     const officeToLocationKm = (
-      await getRouteKms(assignedOfficeAddress, b.address, legDeparture)
+      await getRouteKms(assignedOfficeAddress, locationAddress, legDeparture)
     )[0];
     const result: LegResult = calculateLeg(
       { from, to, legKm, officeToLocationKm },
       homeToAssigned,
     );
-    legs.push({ label, km: result.km, reason: result.reason, drivenKm: legKm });
+    const ferryNote =
+      ferryKm > 0
+        ? ` This route includes a ferry crossing of about ${ferryKm.toFixed(1)} km, which is not counted because only distance driven is reimbursed.`
+        : "";
+    legs.push({
+      label,
+      km: result.km,
+      reason: result.reason + ferryNote,
+      drivenKm: legKm,
+      ...(ferryKm > 0 ? { ferryKm } : {}),
+    });
   }
 
   const driven = Number(input.odometer ?? "");

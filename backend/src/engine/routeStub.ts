@@ -10,12 +10,31 @@ import type { DepartureInput } from "./departureTime"; // [google-routes] added
 
 // [google-routes] was: const FAKE_KM = 20;
 // [google-routes] was: export function getRouteKms(_origin: string, _destination: string): number[] {
+const round = (n: number) => Math.round(n * 100) / 100;
+export interface RouteKm {
+  drivenKm: number; // Google's distance minus any ferry crossing
+  ferryKm: number; // 0 when the route has no ferry
+}
+
+// Up to 3 route options for a trip, Google's default route first, or an empty list if Google fails.
+export async function getRoutes(
+  origin: string,
+  destination: string,
+  departure: DepartureInput = {},
+): Promise<RouteKm[]> {
+  const lookup = await getRouteOptions(origin, destination, departure);
+  return lookup.options.map((o) => ({
+    drivenKm: round(Math.max(0, o.distanceKm - o.ferryKm)),
+    ferryKm: round(o.ferryKm),
+  }));
+}
 export async function getRouteKms(
   origin: string,
   destination: string,
   departure: DepartureInput = {}, // [google-routes] added
 ): Promise<number[]> {
   // [google-routes] was: return [FAKE_KM - 1, FAKE_KM, FAKE_KM + 1];
-  const lookup = await getRouteOptions(origin, destination, departure);
-  return lookup.options.map((o) => o.distanceKm);
+  return (await getRoutes(origin, destination, departure)).map(
+    (r) => r.drivenKm,
+  );
 }
