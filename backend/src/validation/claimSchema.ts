@@ -35,7 +35,8 @@ export const claimSchema = z.object({
   date: z.string(),
   purpose: z.string(),
   route: z.array(routePointSchema),
-  claimedDistance: z.union([z.string(), z.number()]),
+  odometer: z.union([z.string(), z.number()]), // distance driven; this is the claim
+  claimedDistance: z.union([z.string(), z.number()]).optional(), // being phased out
 });
 
 // Google allows 280 characters across all fields, including the 2-letter region
@@ -43,12 +44,21 @@ const MAX_ADDRESS_LENGTH = 278;
 const MAX_ADDRESSES = 10; // home address + 9 route points
 
 export const addressValidationSchema = z.object({
-  addresses: z.array(z.string().trim().min(1).max(MAX_ADDRESS_LENGTH)).min(1).max(MAX_ADDRESSES),
-  regionCode: z.string().regex(/^[A-Z]{2}$/).default("CA"),
+  addresses: z
+    .array(z.string().trim().min(1).max(MAX_ADDRESS_LENGTH))
+    .min(1)
+    .max(MAX_ADDRESSES),
+  regionCode: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .default("CA"),
 });
 
 // Session tokens come from crypto.randomUUID() in the browser
-const sessionTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional();
+const sessionTokenSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/)
+  .optional();
 
 export const placeSuggestionSchema = z.object({
   input: z.string().trim().min(3).max(MAX_ADDRESS_LENGTH),
