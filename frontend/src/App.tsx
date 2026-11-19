@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { get, useFieldArray, useForm, type UseFormRegisterReturn } from "react-hook-form";
 import {
   addressesToVerify,
@@ -111,7 +111,6 @@ function AddressSource({
 const emptyPoint = {
   type: "" as const,
   location: "",
-  departureTime: "",
   placeId: "",
   manualEntry: false,
   manualNote: "",
@@ -147,12 +146,6 @@ export default function App() {
 
   const { fields, append, remove } = useFieldArray({ control, name: "route" });
   const count = fields.length;
-
-  // The last point is the final destination, which has no departure time.
-  // Clear any time left over from when it was a middle stop.
-  useEffect(() => {
-    if (count > 1) setValue(`route.${count - 1}.departureTime`, "");
-  }, [count, setValue]);
 
   // Re-checked on every change, using the same rules as before
   const values = watch();
@@ -457,21 +450,6 @@ export default function App() {
                           noteIssues={ issuesFor(`route.${index}.manualNote`) }
                         />
                       </div>
-                    )}
-
-                    {isFinal ? (
-                      <p className="field-note">No departure time needed for the final destination.</p>
-                    ) : (
-                      <p>
-                        <label htmlFor={ `departure-time-${index}` }>Departure time:</label>
-                        <br />
-                        <input
-                          type="time"
-                          id={ `departure-time-${index}` }
-                          { ...register(`route.${index}.departureTime`) }
-                        />
-                        <FieldIssues issues={ issuesFor(`route.${index}.departureTime`) } />
-                      </p>
                     )}
 
                     {count > 2 && index > 0 && (

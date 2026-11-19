@@ -10,108 +10,13 @@ const validClaim: Claim = {
   date: "2026-10-15",
   purpose: "Client meeting",
   route: [
-    { type: "home", location: "", departureTime: "08:00" },
+    { type: "home", location: "" },
     { type: "assigned-office", location: "" },
   ],
   odometer: "42.5",
 };
 
-const withOriginTime = (departureTime: string | undefined): Claim => ({
-  ...validClaim,
-  route: [{ ...validClaim.route[0], departureTime }, validClaim.route[1]],
-});
-
-const departureErrors = (claim: Claim) =>
-  validateClaim(claim).errors.filter((e) => e.field.endsWith("departureTime"));
-
 describe("validateClaim", () => {
-  it("flags a missing origin departure time", () => {
-    for (const departureTime of [undefined, "", "  "]) {
-      expect(departureErrors(withOriginTime(departureTime))).toContainEqual(
-        expect.objectContaining({
-          level: "error",
-          field: "route.0.departureTime",
-          message: "Origin: Please enter the departure time.",
-        }),
-      );
-    }
-  });
-
-  it("flags departure time that isn't 24-hour HH:mm", () => {
-    for (const departureTime of ["8:00", "08:00:00", "25:00", "5:30 PM"]) {
-      expect(departureErrors(withOriginTime(departureTime))).toContainEqual(
-        expect.objectContaining({
-          level: "error",
-          field: "route.0.departureTime",
-        }),
-      );
-    }
-  });
-
-  it("accepts 24-hour departure times", () => {
-    for (const departureTime of ["00:00", "08:30", "17:45", "23:59"]) {
-      expect(departureErrors(withOriginTime(departureTime))).toHaveLength(0);
-    }
-  });
-
-  it("needs a departure time for every stop except the final destination", () => {
-    const claim: Claim = {
-      ...validClaim,
-      route: [
-        { type: "home", location: "", departureTime: "08:00" },
-        {
-          type: "non-worksafebc",
-          location: "10362 King George Blvd, Surrey, BC",
-        },
-        { type: "assigned-office", location: "" },
-      ],
-    };
-    expect(departureErrors(claim)).toEqual([
-      expect.objectContaining({
-        field: "route.1.departureTime",
-        message: "Stop 1: Please enter the departure time.",
-      }),
-    ]);
-
-    claim.route[1].departureTime = "10:30";
-    expect(departureErrors(claim)).toHaveLength(0);
-  });
-
-  it("rejects a stop departure time that isn't later than the previous one", () => {
-    const claim = (stopTime: string): Claim => ({
-      ...validClaim,
-      route: [
-        { type: "home", location: "", departureTime: "08:00" },
-        {
-          type: "non-worksafebc",
-          location: "10362 King George Blvd, Surrey, BC",
-          departureTime: stopTime,
-        },
-        { type: "assigned-office", location: "" },
-      ],
-    });
-
-    for (const stopTime of ["07:30", "08:00"]) {
-      expect(departureErrors(claim(stopTime))).toEqual([
-        expect.objectContaining({
-          level: "error",
-          field: "route.1.departureTime",
-          message:
-            "Stop 1: The departure time must be later than the departure time from Origin (08:00).",
-        }),
-      ]);
-    }
-    expect(departureErrors(claim("08:01"))).toHaveLength(0);
-  });
-
-  it("still accepts a claim-level departure time for the origin", () => {
-    const claim: Claim = {
-      ...withOriginTime(undefined),
-      departureTime: "08:00",
-    };
-    expect(departureErrors(claim)).toHaveLength(0);
-  });
-
   it("accepts a valid claim", () => {
     const result = validateClaim(validClaim);
     expect(result.valid).toBe(true);
@@ -132,12 +37,7 @@ describe("validateClaim", () => {
       ...validClaim,
       route: [
         validClaim.route[0],
-        {
-          type: "non-worksafebc",
-          location: "10362 King George Blvd, Surrey, BC",
-          departureTime: "10:00",
-          ...stop,
-        },
+        { type: "non-worksafebc", location: "10362 King George Blvd, Surrey, BC", ...stop },
         { type: "assigned-office", location: "" },
       ],
     });

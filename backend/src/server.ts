@@ -132,8 +132,6 @@ app.post("/api/validate", async (req, res) => {
     assignedOfficeAddress: String(b.assignedOfficeAddress ?? ""),
     claimedDistance: String(b.claimedDistance ?? ""),
     date: b.date === undefined ? undefined : String(b.date),
-    departureTime:
-      b.departureTime === undefined ? undefined : String(b.departureTime),
     odometer: b.odometer === undefined ? undefined : String(b.odometer),
   });
 
@@ -159,8 +157,8 @@ app.post("/api/validate", async (req, res) => {
 });
 
 // [google-routes] added: full route details (up to 3 options per leg with
-// distance, travel time with/without traffic, and combined trip routes).
-// Same body shape as /api/validate: { route: [{ type, address, departureTime }], date, departureTime }
+// distance, travel time, and combined trip routes).
+// Same body shape as /api/validate: { route: [{ type, address }], date }
 const MAX_ROUTE_POINTS = 9; // origin + 8 stops, matching the form's MAX_STOPS
 
 app.post("/api/routes", async (req, res) => {
@@ -178,18 +176,14 @@ app.post("/api/routes", async (req, res) => {
     return;
   }
   const points: TripPoint[] = b.route.map(
-    (p: { type?: unknown; address?: unknown; departureTime?: unknown }) => ({
+    (p: { type?: unknown; address?: unknown }) => ({
       type: String(p?.type ?? ""),
       address: String(p?.address ?? ""),
-      departureTime:
-        p?.departureTime === undefined ? undefined : String(p.departureTime),
     }),
   );
   res.json(
     await getTripRoutes(points, {
       date: b.date === undefined ? undefined : String(b.date),
-      departureTime:
-        b.departureTime === undefined ? undefined : String(b.departureTime),
     }),
   );
 });

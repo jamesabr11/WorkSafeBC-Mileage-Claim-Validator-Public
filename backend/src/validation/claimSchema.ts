@@ -21,7 +21,6 @@ const addressSourceFields = {
 const routePointSchema = z.object({
   type: locationTypeEnum,
   location: z.string(),
-  departureTime: z.string().optional(), // "HH:mm", 24-hour; not needed for the final destination
   ...addressSourceFields, // [places] added
 });
 
@@ -34,7 +33,6 @@ export const claimSchema = z.object({
   homeAddressManualNote: addressSourceFields.manualNote,
   assignedOffice: z.string(),
   date: z.string(),
-  departureTime: z.string().optional(), // "HH:mm", 24-hour; used for the origin if it has none
   purpose: z.string(),
   route: z.array(routePointSchema),
   odometer: z.union([z.string(), z.number()]), // distance driven; this is the claim
