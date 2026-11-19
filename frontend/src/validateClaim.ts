@@ -28,7 +28,6 @@ export const LOCATION_TYPES: { value: Exclude<LocationType, "">; label: string }
 export interface RoutePoint {
   type: LocationType;
   location: string;
-  departureTime: string;
   placeId: string;
   manualEntry: boolean;
   manualNote: string;
@@ -235,20 +234,6 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
 
   points.forEach((point, i) => {
     const label = pointLabel(i);
-
-    // Departure time for every point the employee left ("HH:MM" 24-hour format)
-    if (i === 0 || i < points.length - 1) {
-      if (!point.departureTime) {
-        add("error", `route.${i}.departureTime`, "Please enter your departure time.", label);
-      } else if (i > 0 && points[i - 1].departureTime && point.departureTime <= points[i - 1].departureTime) {
-        add(
-          "error",
-          `route.${i}.departureTime`,
-          `The departure time must be later than the departure time from ${pointLabel(i - 1)} (${points[i - 1].departureTime}).`,
-          label
-        );
-      }
-    }
 
     if (!point.type) {
       add("error", `route.${i}.type`, "Please select the location type.", label);

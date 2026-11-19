@@ -17,7 +17,6 @@ export interface ClaimRequest {
   assignedOffice: string; // office id
   assignedOfficeAddress: string;
   date: string; // "YYYY-MM-DD"
-  departureTime: string; // "HH:mm", 24-hour; the origin's departure time (trip start)
   purpose: string;
   claimedDistance: string;
   odometer: string;
@@ -25,7 +24,6 @@ export interface ClaimRequest {
     type: string;
     location: string;
     address: string;
-    departureTime: string;
     placeId: string;
     manualEntry: boolean;
     manualNote: string;
@@ -42,7 +40,6 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
     assignedOffice: values.assignedOffice,
     assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
     date: values.date,
-    departureTime: values.route[0]?.departureTime ?? "",
     purpose: values.purpose,
     claimedDistance: values.claimedDistance,
     odometer: values.odometer,
@@ -50,7 +47,6 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
       type: point.type,
       location: point.location,
       address: resolveLocation(point, values),
-      departureTime: point.departureTime,
       placeId: point.placeId,
       manualEntry: point.manualEntry,
       manualNote: point.manualNote.trim(),

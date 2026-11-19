@@ -38,10 +38,10 @@ This tool checks a claim **before** it is submitted, so employees can fix common
 
 | Feature | What it does |
 | --- | --- |
-| **Claim validation** | Checks for missing origin, destination, purpose, or departure times, future dates, out-of-range values, and invalid distances. Each message names the affected entry and what to correct. The form runs the same checks live as the employee types (`frontend/src/validateClaim.ts`); the backend repeats them with Zod (`backend/src/validation/`). |
+| **Claim validation** | Checks for missing origin, destination, purpose, or travel date, future dates, out-of-range values, and invalid distances. Each message names the affected entry and what to correct. The form runs the same checks live as the employee types (`frontend/src/validateClaim.ts`); the backend repeats them with Zod (`backend/src/validation/`). |
 | **Address autocomplete (Google Places)** | Address fields suggest matching places while the employee types. A suggestion must be picked, or the employee ticks **I can't find this address** and describes the location. |
 | **Address validation (Google Address Validation)** | Addresses entered by hand are checked and classified `ACCEPT`, `CONFIRM`, or `FIX` before the claim continues. |
-| **Distance calculation (Google Routes)** | Up to three driving routes per leg, with distance and travel time with and without traffic. Compared with the claimed (odometer) distance. |
+| **Distance calculation (Google Routes)** | Up to three driving routes per leg, with distance and average travel time (traffic-unaware; trip date only). Compared with the claimed (odometer) distance. |
 | **Route map (Google Maps JavaScript API)** | An interactive map of the route used for the distance check, with markers in trip order. |
 | **Rules engine** | Classifies each leg by trip type and calculates the reimbursable distance (see [Travel Policy Rules](#travel-policy-rules)). |
 | **Anomaly flags** | Flags unusually high mileage, duplicate or near-duplicate entries, and addresses the employee entered by hand. Every flag includes a reason. |
@@ -240,13 +240,13 @@ If the claim changes after validation, the results are marked out of date and th
 
 ### Request Body
 
-`/api/validate` and `/api/routes` take the same body, built in `frontend/src/api.ts`. `date` and the departure times are optional. Each point's `departureTime` is when the employee left it; the final destination doesn't need one. A top-level `departureTime` is used for any point without its own.
+`/api/validate` and `/api/routes` take the same body, built in `frontend/src/api.ts`. The trip `date` is included for the claim; departure times are not collected. Distances don't need a time of day, so Routes requests stay traffic-unaware.
 
 ```json
 {
   "route": [
-    { "type": "home", "address": "8008 Jadetree Ct, Vancouver, BC", "departureTime": "08:00" },
-    { "type": "non-worksafebc", "address": "10362 King George Blvd, Surrey, BC", "departureTime": "10:30" },
+    { "type": "home", "address": "8008 Jadetree Ct, Vancouver, BC" },
+    { "type": "non-worksafebc", "address": "10362 King George Blvd, Surrey, BC" },
     { "type": "non-assigned-office", "address": "6450 Roberts St, Burnaby, BC" }
   ],
   "homeAddress": "8008 Jadetree Ct, Vancouver, BC",
@@ -300,10 +300,10 @@ The verdict comes from Google's `possibleNextAction`, except that an `ACCEPT` be
 
 * Each leg is requested separately, because Google doesn't return alternative routes when stops are included. The legs are then combined into up to three full-trip routes, fastest first, in the order the stops were entered.
 * Each leg returns up to three routes with distance, travel time with and without traffic, a summary, and an encoded route line.
-* **Departure time:** each leg uses the time the employee left the point it starts at. Google rejects past departure times for driving, so a past trip is moved to the same weekday and local Vancouver time in a later week (at least a day ahead), which gives Google's typical traffic for that slot. Without a departure time, travel times ignore traffic. Distances are unaffected either way. A stop's departure time must be later than the previous one.
+* **Trip date only:** departure times are not collected. Routes requests use `TRAFFIC_UNAWARE`, so travel times are average/static. Distances (what the mileage check uses) are unaffected. The travel date is still kept on the claim and shown in the results note.
 * Results are cached for identical requests, so the same pair of addresses in one claim costs one Google call.
 * **Distance check:** the claimed (odometer) distance is compared with the range from the shortest to the longest route for each leg, summed over the trip, with a 2 km tolerance (`distanceCheck.ts`). If any leg has no route, the check is skipped.
-* `POST /api/routes` returns, per leg, the departure time used, the route options, which is shortest and fastest, and any error. For the trip, it returns the combined routes, the shortest and longest totals, and how the departure time was handled. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored there.
+* `POST /api/routes` returns, per leg, the route options, which is shortest and fastest, any error, and a short note that times are traffic-unaware. For the trip, it returns the combined routes and the shortest and longest totals. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored there.
 * The rules engine calls Google through `routeStub.ts` (`getRouteKms()`), which returns kilometres for each leg's default (first) route. Lines changed for the Routes integration are marked `[google-routes]` in `server.ts`, `runClaim.ts`, and `routeStub.ts`.
 
 ### Route Map (Google Maps JavaScript API)
@@ -332,7 +332,7 @@ Tests mock Google responses, so no API keys are needed.
 | Area | Coverage |
 | --- | --- |
 | Rules engine | Trip-type rules, sponsor worked examples, and rule coverage (`ruleEngine`, `examples`, `ruleCoverage`) |
-| Routes | Google client, caching, errors, mock mode, departure times, and multi-leg combining (`googleRoutes`, `tripRoutes`, `departureTime`) |
+| Routes | Google client, caching, errors, mock mode, trip-date notes, and multi-leg combining (`googleRoutes`, `tripRoutes`, `departureTime`) |
 | Distance and anomalies | Odometer range check and anomaly flags (`distanceCheck`, `anomalyChecks`, `manualAddressFlags`) |
 | Addresses | Address Validation verdicts and Places suggestions (`addressValidation`, `googlePlaces`) |
 | Claim validation | Zod schema and claim rules (`validateClaim`) |
@@ -348,7 +348,7 @@ curl -s -X POST http://localhost:3001/api/claims/validate \
   -d '{"name":"","homeAddress":"","assignedOffice":"","date":"2099-01-01","purpose":"","route":[{"type":"home","location":""}],"claimedDistance":"-50"}'
 ```
 
-The second request should return `"valid": false` with 6 errors (future date, missing origin departure time, missing purpose, incomplete route, invalid distance, home address needed) and 3 warnings (name, home address, assigned office). On Windows, run these in Git Bash; PowerShell handles the JSON quotes differently.
+The second request should return `"valid": false` with errors for a future date, missing purpose, incomplete route, invalid distance, and home address needed (among others), plus warnings for name, home address, and assigned office. On Windows, run these in Git Bash; PowerShell handles the JSON quotes differently.
 
 Visual checks of the map (rendering, markers, zoom and pan, mobile layout) need a real Maps key and a browser; they aren't covered by automated tests.
 

@@ -4,8 +4,8 @@
 // request, so each leg is requested separately (in parallel) and the legs are
 // then combined into up to 3 full-trip routes.
 //
-// Each leg uses the departure time of the point it starts from, falling back
-// to the trip's departure time when that point has none.
+// Only the trip date is used (for the claim / results note). Departure times
+// are not collected, so every leg is traffic-unaware.
 
 import { getRouteOptions, routesMode, type RouteLookup, type RouteOption } from "./googleRoutes";
 import { resolveDeparture, type Departure, type DepartureInput } from "./departureTime";
@@ -15,7 +15,6 @@ export const MAX_COMBINED_ROUTES = 3;
 export interface TripPoint {
   type: string; // form location type, e.g. "home", "non-worksafebc"
   address: string; // already resolved to text by the form
-  departureTime?: string; // "HH:mm" the employee left this point
 }
 
 export interface TripLeg {
@@ -92,19 +91,14 @@ export function combineLegs(
   }));
 }
 
-export function legDepartureInput(from: TripPoint, trip: DepartureInput): DepartureInput {
-  return { date: trip.date, departureTime: from.departureTime?.trim() || trip.departureTime };
-}
-
 export async function getTripRoutes(
   points: TripPoint[],
   departureInput: DepartureInput = {},
 ): Promise<TripRoutes> {
+  const tripDate = { date: departureInput.date };
   const pairs = points.slice(0, -1).map((from, i) => ({ from, to: points[i + 1], i }));
   const lookups: RouteLookup[] = await Promise.all(
-    pairs.map(({ from, to }) =>
-      getRouteOptions(from.address, to.address, legDepartureInput(from, departureInput)),
-    ),
+    pairs.map(({ from, to }) => getRouteOptions(from.address, to.address, tripDate)),
   );
 
   const legs: TripLeg[] = pairs.map(({ from, to, i }) => {
@@ -126,9 +120,7 @@ export async function getTripRoutes(
     allOk ? round2(legs.reduce((s, l) => s + pick(l.options.map((o) => o.distanceKm)), 0)) : null;
 
   return {
-    departure:
-      lookups[0]?.departure ??
-      resolveDeparture(points[0] ? legDepartureInput(points[0], departureInput) : departureInput),
+    departure: lookups[0]?.departure ?? resolveDeparture(tripDate),
     source: lookups[0]?.source ?? routesMode(),
     legs,
     combinedRoutes: combineLegs(legs.map((l) => l.options)),

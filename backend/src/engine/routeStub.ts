@@ -3,8 +3,8 @@
 // [google-routes] was a fake stand-in ("Swap this out when the Routes code is
 // ready"). Now calls the real Google Routes code in googleRoutes.ts; with no
 // API key it still returns the same 19 / 20 / 21 km as before.
-// [google-routes] Now async (Google calls take time), and takes the trip's
-// departure date/time so travel times can account for traffic.
+// [google-routes] Now async (Google calls take time). Optional trip date is
+// kept for the claim note; routes stay traffic-unaware without departure times.
 import { getRouteOptions } from "./googleRoutes"; // [google-routes] added
 import type { DepartureInput } from "./departureTime"; // [google-routes] added
 
