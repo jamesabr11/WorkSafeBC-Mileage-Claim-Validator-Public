@@ -13,7 +13,7 @@ const validClaim: Claim = {
     { type: "home", location: "", departureTime: "08:00" },
     { type: "assigned-office", location: "" },
   ],
-  claimedDistance: "42.5",
+  odometer: "42.5",
 };
 
 const withOriginTime = (departureTime: string | undefined): Claim => ({
@@ -32,7 +32,7 @@ describe("validateClaim", () => {
           level: "error",
           field: "route.0.departureTime",
           message: "Origin: Please enter the departure time.",
-        })
+        }),
       );
     }
   });
@@ -40,7 +40,10 @@ describe("validateClaim", () => {
   it("flags departure time that isn't 24-hour HH:mm", () => {
     for (const departureTime of ["8:00", "08:00:00", "25:00", "5:30 PM"]) {
       expect(departureErrors(withOriginTime(departureTime))).toContainEqual(
-        expect.objectContaining({ level: "error", field: "route.0.departureTime" })
+        expect.objectContaining({
+          level: "error",
+          field: "route.0.departureTime",
+        }),
       );
     }
   });
@@ -56,7 +59,10 @@ describe("validateClaim", () => {
       ...validClaim,
       route: [
         { type: "home", location: "", departureTime: "08:00" },
-        { type: "non-worksafebc", location: "10362 King George Blvd, Surrey, BC" },
+        {
+          type: "non-worksafebc",
+          location: "10362 King George Blvd, Surrey, BC",
+        },
         { type: "assigned-office", location: "" },
       ],
     };
@@ -76,7 +82,11 @@ describe("validateClaim", () => {
       ...validClaim,
       route: [
         { type: "home", location: "", departureTime: "08:00" },
-        { type: "non-worksafebc", location: "10362 King George Blvd, Surrey, BC", departureTime: stopTime },
+        {
+          type: "non-worksafebc",
+          location: "10362 King George Blvd, Surrey, BC",
+          departureTime: stopTime,
+        },
         { type: "assigned-office", location: "" },
       ],
     });
@@ -95,7 +105,10 @@ describe("validateClaim", () => {
   });
 
   it("still accepts a claim-level departure time for the origin", () => {
-    const claim: Claim = { ...withOriginTime(undefined), departureTime: "08:00" };
+    const claim: Claim = {
+      ...withOriginTime(undefined),
+      departureTime: "08:00",
+    };
     expect(departureErrors(claim)).toHaveLength(0);
   });
 
@@ -108,20 +121,31 @@ describe("validateClaim", () => {
   describe("typed addresses must be picked or entered by hand with a note", () => {
     const sourceErrors = (claim: Claim) =>
       validateClaim(claim).errors.filter(
-        (e) => e.field === "homeAddress" || e.field.endsWith("location") || e.field.endsWith("ManualNote") || e.field.endsWith("manualNote")
+        (e) =>
+          e.field === "homeAddress" ||
+          e.field.endsWith("location") ||
+          e.field.endsWith("ManualNote") ||
+          e.field.endsWith("manualNote"),
       );
 
     const withStop = (stop: Partial<Claim["route"][number]>): Claim => ({
       ...validClaim,
       route: [
         validClaim.route[0],
-        { type: "non-worksafebc", location: "10362 King George Blvd, Surrey, BC", departureTime: "10:00", ...stop },
+        {
+          type: "non-worksafebc",
+          location: "10362 King George Blvd, Surrey, BC",
+          departureTime: "10:00",
+          ...stop,
+        },
         { type: "assigned-office", location: "" },
       ],
     });
 
     it("rejects a home address that wasn't picked or entered by hand", () => {
-      expect(sourceErrors({ ...validClaim, homeAddressPlaceId: undefined })).toEqual([
+      expect(
+        sourceErrors({ ...validClaim, homeAddressPlaceId: undefined }),
+      ).toEqual([
         expect.objectContaining({
           field: "homeAddress",
           message:
@@ -135,7 +159,9 @@ describe("validateClaim", () => {
         expect.objectContaining({ field: "route.1.location" }),
       ]);
       const terminal = withStop({ type: "terminal", location: "Tsawwassen" });
-      expect(sourceErrors(terminal)).toEqual([expect.objectContaining({ field: "route.1.location" })]);
+      expect(sourceErrors(terminal)).toEqual([
+        expect.objectContaining({ field: "route.1.location" }),
+      ]);
     });
 
     it("accepts a picked address", () => {
@@ -143,20 +169,37 @@ describe("validateClaim", () => {
     });
 
     it("needs a note for an address entered by hand", () => {
-      expect(sourceErrors(withStop({ manualEntry: true, manualNote: "  " }))).toEqual([
+      expect(
+        sourceErrors(withStop({ manualEntry: true, manualNote: "  " })),
+      ).toEqual([
         expect.objectContaining({
           field: "route.1.manualNote",
-          message: "Stop 1: Please describe where this is so Accounting can check it.",
+          message:
+            "Stop 1: Please describe where this is so Accounting can check it.",
         }),
       ]);
       expect(
-        sourceErrors({ ...validClaim, homeAddressPlaceId: undefined, homeAddressManualEntry: true })
+        sourceErrors({
+          ...validClaim,
+          homeAddressPlaceId: undefined,
+          homeAddressManualEntry: true,
+        }),
       ).toEqual([expect.objectContaining({ field: "homeAddressManualNote" })]);
-      expect(sourceErrors(withStop({ manualEntry: true, manualNote: "Logging block 4, km 23" }))).toHaveLength(0);
+      expect(
+        sourceErrors(
+          withStop({ manualEntry: true, manualNote: "Logging block 4, km 23" }),
+        ),
+      ).toHaveLength(0);
     });
 
     it("doesn't apply to WorkSafeBC offices or empty addresses", () => {
-      expect(sourceErrors({ ...validClaim, homeAddress: "", homeAddressPlaceId: undefined })).toHaveLength(0);
+      expect(
+        sourceErrors({
+          ...validClaim,
+          homeAddress: "",
+          homeAddressPlaceId: undefined,
+        }),
+      ).toHaveLength(0);
     });
   });
 
@@ -166,7 +209,7 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "purpose",
-      })
+      }),
     );
   });
 
@@ -176,7 +219,7 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "date",
-      })
+      }),
     );
   });
 
@@ -190,83 +233,83 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "date",
-      })
+      }),
     );
   });
 
   it("flags empty distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: "" });
+    const result = validateClaim({ ...validClaim, odometer: "" });
     expect(result.errors).toContainEqual(
       expect.objectContaining({
         level: "error",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
   });
 
   it("flags whitespace-only distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: "   " });
+    const result = validateClaim({ ...validClaim, odometer: "   " });
     expect(result.errors).toContainEqual(
       expect.objectContaining({
         level: "error",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
   });
 
   it("flags non-numeric distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: "abc" });
+    const result = validateClaim({ ...validClaim, odometer: "abc" });
     expect(result.errors).toContainEqual(
       expect.objectContaining({
         level: "error",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
   });
 
   it("flags zero distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: "0" });
+    const result = validateClaim({ ...validClaim, odometer: "0" });
     expect(result.errors).toContainEqual(
       expect.objectContaining({
         level: "error",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
   });
 
   it("flags negative distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: "-10" });
+    const result = validateClaim({ ...validClaim, odometer: "-10" });
     expect(result.errors).toContainEqual(
       expect.objectContaining({
         level: "error",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
   });
 
   it("flags NaN distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: NaN });
+    const result = validateClaim({ ...validClaim, odometer: NaN });
     expect(result.errors).toContainEqual(
       expect.objectContaining({
         level: "error",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
   });
 
   it("flags Infinity distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: Infinity });
+    const result = validateClaim({ ...validClaim, odometer: Infinity });
     expect(result.errors).toContainEqual(
       expect.objectContaining({
         level: "error",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
   });
 
   it("accepts numeric string distance", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: "25.5" });
-    expect(result.errors.filter((e) => e.field === "claimedDistance")).toHaveLength(0);
+    const result = validateClaim({ ...validClaim, odometer: "25.5" });
+    expect(result.errors.filter((e) => e.field === "odometer")).toHaveLength(0);
   });
 
   it("flags routes with fewer than 2 points", () => {
@@ -278,7 +321,7 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "route",
-      })
+      }),
     );
   });
 
@@ -294,7 +337,7 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "route.1.type",
-      })
+      }),
     );
   });
 
@@ -310,7 +353,7 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "route.1.location",
-      })
+      }),
     );
   });
 
@@ -327,7 +370,7 @@ describe("validateClaim", () => {
         level: "error",
         field: "route.1.location",
         message: expect.stringContaining("assigned office"),
-      })
+      }),
     );
   });
 
@@ -343,7 +386,7 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "route.1.location",
-      })
+      }),
     );
   });
 
@@ -359,7 +402,7 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "route.1.location",
-      })
+      }),
     );
   });
 
@@ -376,7 +419,7 @@ describe("validateClaim", () => {
         level: "error",
         field: "route.1.type",
         message: expect.stringContaining("same location"),
-      })
+      }),
     );
   });
 
@@ -391,19 +434,19 @@ describe("validateClaim", () => {
       expect.objectContaining({
         level: "error",
         field: "route",
-      })
+      }),
     );
   });
 
   it("warns on distance over 850 km", () => {
-    const result = validateClaim({ ...validClaim, claimedDistance: "900" });
+    const result = validateClaim({ ...validClaim, odometer: "900" });
     expect(result.warnings).toContainEqual(
       expect.objectContaining({
         level: "warning",
-        field: "claimedDistance",
-      })
+        field: "odometer",
+      }),
     );
-    expect(result.errors.filter((e) => e.field === "claimedDistance")).toHaveLength(0);
+    expect(result.errors.filter((e) => e.field === "odometer")).toHaveLength(0);
   });
 
   it("warns on missing optional employee information", () => {

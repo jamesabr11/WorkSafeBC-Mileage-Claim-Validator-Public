@@ -1,9 +1,9 @@
 // Tier 1 anomaly checks: simple rules that flag a claim for a reviewer.
 // A flag never rejects a claim, it only advises (per the sponsor's story).
 // All the numbers below are team placeholders, not confirmed by the sponsor.
-
-export const DUPLICATE_KM_MARGIN = 1; // same trip if distances are within this many km
-export const HIGH_MILEAGE_MULTIPLIER = 2; // flag if more than 2x the employee's average
+import Holidays from "date-holidays";
+export const DUPLICATE_KM_MARGIN = 5; // same trip if distances are within this many km
+export const HIGH_MILEAGE_MULTIPLIER = 1.2; // flag if more than 2x the employee's average
 export const MIN_HISTORY_FOR_HIGH_MILEAGE = 3; // need at least this many past claims
 
 export interface ClaimRecord {
@@ -13,8 +13,28 @@ export interface ClaimRecord {
   claimedKm: number;
 }
 
+const bc = new Holidays("CA", "BC");
+
+// True for BC statutory holidays. Sept 30 is listed by the package as an
+// "observance", but BC treats it as a statutory holiday, so it's counted here.
+function isBcHoliday(date: string): boolean {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return false;
+  const found = bc.isHoliday(new Date(y, m - 1, d, 12));
+  return (
+    Array.isArray(found) &&
+    found.some(
+      (h) => h.type === "public" || h.name.includes("Truth and Reconciliation"),
+    )
+  );
+}
 export interface Flag {
-  type: "duplicate" | "possible_duplicate" | "high_mileage";
+  type:
+    | "duplicate"
+    | "possible_duplicate"
+    | "high_mileage"
+    | "weekend_travel"
+    | "holiday_travel";
   message: string;
 }
 
@@ -56,16 +76,27 @@ export function checkAnomalies(
     }
   }
 
-  // High mileage: much more than this employee's usual claim.
+  // High mileage: more than 20% above this employee’s usual claim.
   if (mine.length >= MIN_HISTORY_FOR_HIGH_MILEAGE) {
     const average = mine.reduce((sum, h) => sum + h.claimedKm, 0) / mine.length;
     if (claim.claimedKm > average * HIGH_MILEAGE_MULTIPLIER) {
       flags.push({
         type: "high_mileage",
-        message: `${claim.claimedKm} km is more than ${HIGH_MILEAGE_MULTIPLIER}x this employee's usual claim (average ${average.toFixed(1)} km).`,
+        message: `${claim.claimedKm} km is more than ${Math.round((HIGH_MILEAGE_MULTIPLIER - 1) * 100)}% above this employee's usual claim (average ${average.toFixed(1)} km).`,
       });
     }
   }
-
+  const day = new Date(`${claim.date}T12:00:00Z`).getUTCDay(); // 0 = Sunday, 6 = Saturday
+  if (isBcHoliday(claim.date)) {
+    flags.push({
+      type: "holiday_travel",
+      message: "This trip is on a BC statutory holiday.",
+    });
+  } else if (day === 0 || day === 6) {
+    flags.push({
+      type: "weekend_travel",
+      message: "This trip is on a weekend.",
+    });
+  }
   return flags;
 }

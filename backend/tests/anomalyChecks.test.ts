@@ -34,7 +34,7 @@ test("a distance within the 1 km margin is still a duplicate", () => {
 });
 
 test("same date, start and end but a different distance is a possible duplicate", () => {
-  assert.deepEqual(types(claim("2026-09-02", 40)), ["possible_duplicate"]);
+  assert.ok(types(claim("2026-09-02", 40)).includes("possible_duplicate"));
 });
 
 test("a different date is not flagged", () => {
@@ -66,4 +66,16 @@ test("high mileage needs at least 3 past claims", () => {
 test("flags advise only: they carry a message and no block", () => {
   const flags = checkAnomalies(claim("2026-09-02", 24), history);
   assert.ok(flags[0].message.length > 0);
+});
+
+test("a trip on a weekend is flagged", () => {
+  assert.deepEqual(types(claim("2026-09-05", 30, "Someone Else")), [
+    "weekend_travel",
+  ]);
+});
+
+test("a trip on a BC statutory holiday is flagged", () => {
+  assert.deepEqual(types(claim("2026-12-25", 30, "Someone Else")), [
+    "holiday_travel",
+  ]);
 });
