@@ -39,7 +39,7 @@ test("trip with a stop returns each leg and combined routes (mock mode)", async 
       { type: "non-worksafebc", address: "Client site" },
       { type: "non-assigned-office", address: "Burnaby office" },
     ],
-    { date: "2026-10-13", departureTime: "08:00" },
+    { date: "2026-10-13" },
   );
   assert.equal(trip.source, "mock");
   assert.deepEqual(
@@ -50,32 +50,25 @@ test("trip with a stop returns each leg and combined routes (mock mode)", async 
   assert.equal(trip.combinedRoutes.length, 3);
   assert.equal(trip.totalShortestKm, 38);
   assert.equal(trip.totalLongestKm, 42);
-  assert.equal(trip.departure.trafficAware, true);
+  assert.equal(trip.departure.trafficAware, false);
+  assert.match(trip.departure.note, /2026-10-13/);
 });
 
-test("each leg uses the departure time of the point it starts from", async () => {
+test("every leg stays traffic-unaware when only the trip date is provided", async () => {
   const trip = await getTripRoutes(
     [
-      { type: "home", address: "Home", departureTime: "08:00" },
-      {
-        type: "non-worksafebc",
-        address: "Client site",
-        departureTime: "10:30",
-      },
-      {
-        type: "non-assigned-office",
-        address: "Burnaby office",
-        departureTime: "",
-      },
+      { type: "home", address: "Home" },
+      { type: "non-worksafebc", address: "Client site" },
+      { type: "non-assigned-office", address: "Burnaby office" },
       { type: "home", address: "Home" },
     ],
-    { date: "2026-10-13", departureTime: "07:00" },
+    { date: "2026-10-13" },
   );
-  const times = trip.legs.map((l) => l.departure.sentToGoogleLocal?.slice(11));
-  // The third leg's point has no time, so it falls back to the trip's 07:00
-  assert.deepEqual(times, ["08:00", "10:30", "07:00"]);
-  assert.equal(trip.departure.sentToGoogleLocal?.slice(11), "08:00");
-  assert.match(trip.legs[1].departure.note, /at 10:30/);
+  assert.equal(trip.legs.length, 3);
+  for (const leg of trip.legs) {
+    assert.equal(leg.departure.trafficAware, false);
+    assert.equal(leg.departure.sentToGoogle, null);
+  }
 });
 
 test("rules engine gives the same results as with the original stub (mock mode)", async () => {

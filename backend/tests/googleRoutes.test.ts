@@ -74,36 +74,28 @@ test("without a key it uses mock mode with the original stub's 19 / 20 / 21 km",
   assert.equal(calls.length, 0);
 });
 
-test("sends a traffic-aware request with the moved departure time", async () => {
+test("with only a trip date it asks Google to ignore traffic", async () => {
   process.env.GOOGLE_MAPS_API_KEY = "test-key";
   const calls = stubFetch(200, SAMPLE);
 
   const lookup = await getRouteOptions(
     "8008 Jadetree Ct, Vancouver, BC",
     "5500 152 St, Surrey, BC",
-    { date: "2026-10-13", departureTime: "08:00" },
+    { date: "2026-10-13" },
   );
 
   assert.equal(lookup.source, "google");
   assert.equal(lookup.error, null);
   assert.deepEqual(lookup.options.map((o) => o.distanceKm), [29.51, 31.24]);
+  assert.equal(lookup.departure.trafficAware, false);
 
   assert.equal(calls.length, 1);
   const { headers, body } = calls[0];
   assert.equal(headers["X-Goog-Api-Key"], "test-key");
   assert.match(headers["X-Goog-FieldMask"], /routes\.distanceMeters/);
-  assert.equal(body.routingPreference, "TRAFFIC_AWARE");
+  assert.equal(body.routingPreference, "TRAFFIC_UNAWARE");
   assert.equal(body.computeAlternativeRoutes, true);
-  assert.equal(body.departureTime, lookup.departure.sentToGoogle);
-  assert.ok(new Date(String(body.departureTime)).getTime() > Date.now());
-});
-
-test("without a departure time it asks Google to ignore traffic", async () => {
-  process.env.GOOGLE_MAPS_API_KEY = "test-key";
-  const calls = stubFetch(200, SAMPLE);
-  await getRouteOptions("A", "B", { date: "2026-10-13" });
-  assert.equal(calls[0].body.routingPreference, "TRAFFIC_UNAWARE");
-  assert.equal(calls[0].body.departureTime, undefined);
+  assert.equal(body.departureTime, undefined);
 });
 
 test("identical requests share one Google call", async () => {
