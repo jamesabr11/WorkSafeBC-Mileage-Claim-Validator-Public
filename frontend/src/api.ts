@@ -41,7 +41,7 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
     assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
     date: values.date,
     purpose: values.purpose,
-    claimedDistance: values.claimedDistance,
+    claimedDistance: values.odometer,  // the backend still calls this field claimedDistance
     odometer: values.odometer,
     route: values.route.map((point) => ({
       type: point.type,

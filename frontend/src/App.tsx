@@ -140,7 +140,7 @@ export default function App() {
       date: "",
       purpose: "",
       route: [emptyPoint, emptyPoint], // Origin, Stop 1, etc.
-      claimedDistance: ""
+      odometer: ""
     },
   });
 
@@ -472,22 +472,7 @@ export default function App() {
               </p>
 
               <p>
-                <label htmlFor="claimed-distance">Reimbursable Distance Claimed (km):</label>
-                <br />
-                <input
-                  type="number"
-                  id="claimed-distance"
-                  min="0"
-                  step="0.1"
-                  placeholder="Please enter your claimed trip distance"
-                  required
-                  { ...register("claimedDistance") }
-                />
-                <FieldIssues issues={ issuesFor("claimedDistance") } />
-              </p>
-
-              <p>
-                <label htmlFor="odometer">Distance Driven per Odometer (km):</label>
+                <label htmlFor="odometer">Distance Driven (km):</label>
                 <br />
                 <input
                   type="number"
