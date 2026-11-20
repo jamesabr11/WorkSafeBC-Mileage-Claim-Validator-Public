@@ -1,6 +1,5 @@
 import path from "path";
 import { Pool } from "pg";
-import type { ClaimRecord } from "./engine/anomalyChecks";
 
 // Load backend/.env before creating the database connection pool
 try {
@@ -29,41 +28,8 @@ export async function getAllOffices() {
   return rows;
 }
 
-// 2. Fetch employee history to replace SAMPLE_HISTORY in anomalyChecks
-export async function getEmployeeClaimHistory(
-  employeeId?: number,
-  employeeName?: string
-): Promise<ClaimRecord[]> {
-  if (!employeeId && !employeeName?.trim()) return [];
-
-  const { rows } = await pool.query(
-    `SELECT
-       c.claim_id,
-       COALESCE(e.name, c.employee_name_snapshot) AS employee,
-       TO_CHAR(c.travel_date, 'YYYY-MM-DD') AS date,
-       c.claimed_distance_km::float AS "claimedKm",
-       COALESCE(
-         json_agg(
-           json_build_object('address', s.location)
-           ORDER BY s.stop_order ASC
-         ) FILTER (WHERE s.stop_id IS NOT NULL),
-         '[]'
-       ) AS route
-     FROM claims c
-     LEFT JOIN employees e ON c.employee_id = e.employee_id
-     LEFT JOIN claim_stops s ON c.claim_id = s.claim_id
-     WHERE ($1::int IS NOT NULL AND c.employee_id = $1)
-        OR ($1::int IS NULL AND LOWER(TRIM(COALESCE(e.name, c.employee_name_snapshot))) = LOWER(TRIM($2)))
-     GROUP BY c.claim_id, e.name`,
-    [employeeId ?? null, employeeName ?? null]
-  );
-
-  return rows;
-}
-
-// 3. Save a validated, passing claim inside a single transaction
+// 2. Save a validated, passing claim inside a single transaction
 export interface SaveClaimPayload {
-  employeeId?: number;
   name: string;
   assignedOffice: string;
   date: string;
@@ -103,14 +69,13 @@ export async function savePassingClaim(data: SaveClaimPayload) {
 
     const claimRes = await client.query(
       `INSERT INTO claims (
-        employee_id, employee_name_snapshot, office_id, travel_date, departure_time,
+        employee_name_snapshot, office_id, travel_date, departure_time,
         business_purpose, claimed_distance_km, odometer_distance_km,
         total_driven_km, reimbursable_distance_km, reimbursement_rate, reimbursement_amount,
         distance_check_status, distance_check_message, routes_source, flags, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
       RETURNING claim_id, status, reimbursement_amount, created_at`,
       [
-        data.employeeId ?? null,
         data.name.trim() || null,
         data.assignedOffice || null,
         data.date,
@@ -173,8 +138,8 @@ export async function getAllClaims() {
   const { rows } = await pool.query(`
     SELECT
       c.claim_id,
-      COALESCE(e.name, c.employee_name_snapshot) AS employee_name,
-      c.travel_date,
+      c.employee_name_snapshot AS employee_name,
+      TO_CHAR(c.travel_date, 'YYYY-MM-DD') AS travel_date,
       c.business_purpose,
       c.claimed_distance_km,
       c.odometer_distance_km,
@@ -188,8 +153,6 @@ export async function getAllClaims() {
       c.status,
       c.created_at
     FROM claims c
-    LEFT JOIN employees e
-      ON c.employee_id = e.employee_id
     ORDER BY c.created_at DESC, c.claim_id DESC
   `);
 
@@ -201,12 +164,26 @@ export async function getClaimById(claimId: number) {
   const claimResult = await pool.query(
     `
     SELECT
-      c.*,
-      COALESCE(e.name, c.employee_name_snapshot) AS employee_name,
-      o.name AS office_name
+      c.claim_id,
+      c.employee_name_snapshot AS employee_name,
+      c.office_id,
+      o.name AS office_name,
+      TO_CHAR(c.travel_date, 'YYYY-MM-DD') AS travel_date,
+      c.departure_time,
+      c.business_purpose,
+      c.claimed_distance_km,
+      c.odometer_distance_km,
+      c.total_driven_km,
+      c.reimbursable_distance_km,
+      c.reimbursement_rate,
+      c.reimbursement_amount,
+      c.distance_check_status,
+      c.distance_check_message,
+      c.routes_source,
+      c.flags,
+      c.status,
+      c.created_at
     FROM claims c
-    LEFT JOIN employees e
-      ON c.employee_id = e.employee_id
     LEFT JOIN offices o
       ON c.office_id = o.office_id
     WHERE c.claim_id = $1
@@ -225,6 +202,8 @@ export async function getClaimById(claimId: number) {
       stop_order,
       location_type,
       location,
+      manual_entry,
+      manual_note,
       departure_time,
       leg_distance_km,
       leg_reimbursable_km,

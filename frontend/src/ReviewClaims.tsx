@@ -1,0 +1,304 @@
+// Accounting's view of saved claims: a list (inbox) and one claim in full.
+// Which one shows is decided by the URL hash: #review is the list, #review/12 is claim 12.
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  fetchClaim,
+  listClaims,
+  type ClaimDetail,
+  type ClaimSummary,
+  type StoredFlag,
+} from "./api";
+import { LOCATION_TYPES } from "./validateClaim";
+
+const FLAG_LABELS: Record<string, string> = {
+  duplicate: "Duplicate claim",
+  possible_duplicate: "Possible duplicate",
+  high_mileage: "High mileage",
+  weekend_travel: "Weekend travel",
+  holiday_travel: "Statutory holiday",
+  manual_address: "Address entered by hand",
+};
+
+const DISTANCE_CHECK_LABELS: Record<string, string> = {
+  ok: "Matches the calculated distance",
+  outside_range: "Outside the expected range",
+  cannot_check: "Could not be checked",
+};
+
+const km = (value: string | null) =>
+  value === null ? "—" : `${Number(value).toFixed(1)} km`;
+const money = (value: string | null) =>
+  value === null ? "—" : `$${Number(value).toFixed(2)}`;
+const locationLabel = (type: string) =>
+  LOCATION_TYPES.find((t) => t.value === type)?.label ?? type;
+const time = (value: string | null) => (value ? value.slice(0, 5) : null);
+
+function StatusBadge({ claim }: { claim: ClaimSummary }) {
+  const flagged = claim.status === "Flagged";
+  return (
+    <span className={flagged ? "status-badge flagged" : "status-badge approved"}>
+      {flagged ? `⚠ Flagged (${claim.flags.length})` : "✓ Approved"}
+    </span>
+  );
+}
+
+function FlagList({ flags }: { flags: StoredFlag[] }) {
+  return (
+    <ul className="flag-list">
+      {flags.map((flag, i) => (
+        <li key={i}>
+          <strong>{FLAG_LABELS[flag.type ?? ""] ?? "Flag"}:</strong> {flag.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
+  const [claims, setClaims] = useState<ClaimSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [flaggedOnly, setFlaggedOnly] = useState(true);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    listClaims()
+      .then((data) => setClaims(data.claims))
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  const shown = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return (claims ?? []).filter(
+      (c) =>
+        (!flaggedOnly || c.status === "Flagged") &&
+        (!term || (c.employee_name ?? "").toLowerCase().includes(term)),
+    );
+  }, [claims, flaggedOnly, search]);
+
+  if (error) return <p className="field-error" role="alert">{error}</p>;
+  if (!claims) return <p>Loading claims…</p>;
+
+  const flaggedCount = claims.filter((c) => c.status === "Flagged").length;
+
+  return (
+    <>
+      <p className="review-summary">
+        {claims.length} saved {claims.length === 1 ? "claim" : "claims"}, {flaggedCount} flagged.
+      </p>
+
+      <div className="review-filters">
+        <label className="manual-entry">
+          <input
+            type="checkbox"
+            checked={flaggedOnly}
+            onChange={(e) => setFlaggedOnly(e.target.checked)}
+          />
+          Flagged only
+        </label>
+        <div>
+          <label htmlFor="claim-search">Search by employee name</label>
+          <input
+            id="claim-search"
+            type="search"
+            placeholder="Employee name"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {shown.length === 0 ? (
+        <p>
+          {claims.length === 0
+            ? "No claims have been saved yet."
+            : "No claims match these filters."}
+        </p>
+      ) : (
+        <div className="table-scroll">
+          <table className="results-table claims-table">
+            <thead>
+              <tr>
+                <th>Claim #</th>
+                <th>Employee</th>
+                <th>Travel date</th>
+                <th>Claimed</th>
+                <th>Reimbursable</th>
+                <th>Amount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((c) => (
+                <tr key={c.claim_id} onClick={() => onOpen(c.claim_id)}>
+                  <td>
+                    <a
+                      href={`#review/${c.claim_id}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {c.claim_id}
+                    </a>
+                  </td>
+                  <td>{c.employee_name ?? "—"}</td>
+                  <td>{c.travel_date}</td>
+                  <td>{km(c.claimed_distance_km)}</td>
+                  <td>{km(c.reimbursable_distance_km)}</td>
+                  <td>{money(c.reimbursement_amount)}</td>
+                  <td><StatusBadge claim={c} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
+  const [claim, setClaim] = useState<ClaimDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // A new id remounts this component (see key below), so state starts fresh
+  useEffect(() => {
+    fetchClaim(id)
+      .then(setClaim)
+      .catch((err: Error) => setError(err.message));
+  }, [id]);
+
+  const back = (
+    <button type="button" className="link-button" onClick={onBack}>
+      ← Back to all claims
+    </button>
+  );
+
+  if (error) return <>{back}<p className="field-error" role="alert">{error}</p></>;
+  if (!claim) return <>{back}<p>Loading claim…</p></>;
+
+  return (
+    <>
+      {back}
+
+      <div className="claim-heading">
+        <h3>Claim #{claim.claim_id}</h3>
+        <StatusBadge claim={claim} />
+      </div>
+
+      {claim.flags.length > 0 && (
+        <div className="flag-panel" role="note">
+          <h4>Flagged for review</h4>
+          <FlagList flags={claim.flags} />
+        </div>
+      )}
+
+      <fieldset>
+        <legend>Employee Information</legend>
+        <dl className="claim-fields">
+          <dt>Employee name</dt>
+          <dd>{claim.employee_name ?? "—"}</dd>
+          <dt>Assigned office</dt>
+          <dd>{claim.office_name ?? claim.office_id ?? "—"}</dd>
+        </dl>
+      </fieldset>
+
+      <fieldset>
+        <legend>Trip Details</legend>
+        <dl className="claim-fields">
+          <dt>Travel date</dt>
+          <dd>{claim.travel_date}</dd>
+          {time(claim.departure_time) && (
+            <>
+              <dt>Departure time</dt>
+              <dd>{time(claim.departure_time)}</dd>
+            </>
+          )}
+          <dt>Business purpose</dt>
+          <dd>{claim.business_purpose}</dd>
+          <dt>Claimed distance</dt>
+          <dd>{km(claim.claimed_distance_km)}</dd>
+          <dt>Odometer distance</dt>
+          <dd>{km(claim.odometer_distance_km)}</dd>
+        </dl>
+      </fieldset>
+
+      <fieldset>
+        <legend>Route</legend>
+        <ol className="claim-stops">
+          {claim.stops.map((stop, i) => {
+            const isLast = i === claim.stops.length - 1;
+            return (
+              <li key={stop.stop_id}>
+                <div>
+                  <strong>{i === 0 ? "Origin" : isLast ? "Destination" : `Stop ${i}`}</strong>{" "}
+                  <span className="stop-type">({locationLabel(stop.location_type)})</span>
+                </div>
+                <div>{stop.location}</div>
+                {time(stop.departure_time) && (
+                  <div className="field-note">Departed at {time(stop.departure_time)}</div>
+                )}
+                {stop.manual_entry && (
+                  <div className="field-warning">
+                    Entered by hand{stop.manual_note ? `: ${stop.manual_note}` : ""}
+                  </div>
+                )}
+                {!isLast && (
+                  <div className="stop-leg">
+                    To next stop: {km(stop.leg_distance_km)} driven,{" "}
+                    {km(stop.leg_reimbursable_km)} reimbursable
+                    {stop.leg_reason && <div className="field-note">{stop.leg_reason}</div>}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </fieldset>
+
+      <fieldset>
+        <legend>Reimbursement</legend>
+        <dl className="claim-fields">
+          <dt>Total driven</dt>
+          <dd>{km(claim.total_driven_km)}</dd>
+          <dt>Reimbursable distance</dt>
+          <dd>{km(claim.reimbursable_distance_km)}</dd>
+          <dt>Rate</dt>
+          <dd>{money(claim.reimbursement_rate)} per km</dd>
+          <dt>Amount</dt>
+          <dd><strong>{money(claim.reimbursement_amount)}</strong></dd>
+          <dt>Distance check</dt>
+          <dd>
+            {DISTANCE_CHECK_LABELS[claim.distance_check_status] ?? claim.distance_check_status}
+            {claim.distance_check_message && (
+              <div className="field-note">{claim.distance_check_message}</div>
+            )}
+          </dd>
+          <dt>Submitted</dt>
+          <dd>{new Date(claim.created_at).toLocaleString()}</dd>
+        </dl>
+      </fieldset>
+
+      {back}
+    </>
+  );
+}
+
+export default function ReviewClaims({
+  claimId,
+  onNavigate,
+}: {
+  claimId: number | null;
+  onNavigate: (hash: string) => void;
+}) {
+  return (
+    <main>
+      <section>
+        <h2>Review Claims</h2>
+        {claimId === null ? (
+          <ClaimList onOpen={(id) => onNavigate(`#review/${id}`)} />
+        ) : (
+          <ClaimView key={claimId} id={claimId} onBack={() => onNavigate("#review")} />
+        )}
+      </section>
+    </main>
+  );
+}

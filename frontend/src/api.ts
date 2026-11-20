@@ -228,3 +228,67 @@ export interface SaveClaimResponse {
 
 export const submitClaim = (body: ClaimRequest) =>
   post<SaveClaimResponse>("/api/claims", body);
+// GET /api/claims and /api/claims/:id: saved claims for Accounting to review.
+// PostgreSQL NUMERIC columns arrive as strings, so the km and $ fields are strings.
+
+export interface StoredFlag {
+  type?: string;
+  message: string;
+}
+
+export interface ClaimSummary {
+  claim_id: number;
+  employee_name: string | null;
+  travel_date: string; // "YYYY-MM-DD"
+  business_purpose: string;
+  claimed_distance_km: string;
+  odometer_distance_km: string;
+  total_driven_km: string | null;
+  reimbursable_distance_km: string | null;
+  reimbursement_rate: string;
+  reimbursement_amount: string | null;
+  distance_check_status: string;
+  distance_check_message: string | null;
+  flags: StoredFlag[];
+  status: "Approved" | "Flagged";
+  created_at: string;
+}
+
+export interface ClaimStop {
+  stop_id: number;
+  stop_order: number;
+  location_type: string;
+  location: string;
+  manual_entry: boolean;
+  manual_note: string | null;
+  departure_time: string | null;
+  leg_distance_km: string | null;
+  leg_reimbursable_km: string | null;
+  leg_reason: string | null;
+}
+
+export interface ClaimDetail extends ClaimSummary {
+  office_id: string | null;
+  office_name: string | null;
+  departure_time: string | null;
+  routes_source: string;
+  stops: ClaimStop[];
+}
+
+async function get<T>(path: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`);
+  } catch {
+    throw new Error("Couldn't reach the server. Check that the backend is running.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.error ?? `The server returned an error (${res.status}).`);
+  }
+  return data as T;
+}
+
+export const listClaims = () =>
+  get<{ count: number; claims: ClaimSummary[] }>("/api/claims");
+export const fetchClaim = (id: number) => get<ClaimDetail>(`/api/claims/${id}`);

@@ -6,23 +6,10 @@ CREATE TABLE IF NOT EXISTS offices (
   region VARCHAR(100) NOT NULL
 );
 
--- 2. Employees (accounts, login, dashboard stats & form auto-fill)
-CREATE TABLE IF NOT EXISTS employees (
-  employee_id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  name VARCHAR(150) NOT NULL,
-  password_hash TEXT NOT NULL,
-  home_address TEXT,
-  home_address_place_id VARCHAR(255),
-  office_id VARCHAR(50) REFERENCES offices(office_id) ON DELETE SET NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- 3. Claims (only passing claims are inserted here)
+-- 2. Claims (only passing claims are inserted here)
 CREATE TABLE IF NOT EXISTS claims (
   claim_id SERIAL PRIMARY KEY,
-  employee_id INT REFERENCES employees(employee_id) ON DELETE CASCADE,
-  employee_name_snapshot VARCHAR(150), -- keeps name if unauthenticated or for audit
+  employee_name_snapshot VARCHAR(150), -- employee name as typed on the claim; used to match claim history
   office_id VARCHAR(50) REFERENCES offices(office_id) ON DELETE SET NULL,
   travel_date DATE NOT NULL,
   departure_time TIME,
@@ -41,7 +28,7 @@ CREATE TABLE IF NOT EXISTS claims (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. Claim Stops (ordered stops + calculated leg results)
+-- 3. Claim Stops (ordered stops + calculated leg results)
 CREATE TABLE IF NOT EXISTS claim_stops (
   stop_id SERIAL PRIMARY KEY,
   claim_id INT NOT NULL REFERENCES claims(claim_id) ON DELETE CASCADE,
@@ -57,7 +44,7 @@ CREATE TABLE IF NOT EXISTS claim_stops (
   leg_reason TEXT                     -- rule engine explanation
 );
 
-CREATE INDEX IF NOT EXISTS idx_claims_employee_date ON claims(employee_id, travel_date);
+CREATE INDEX IF NOT EXISTS idx_claims_employee_date ON claims(LOWER(TRIM(employee_name_snapshot)), travel_date);
 CREATE INDEX IF NOT EXISTS idx_claim_stops_claim_order ON claim_stops(claim_id, stop_order);
 
 -- Seed WorkSafeBC Offices

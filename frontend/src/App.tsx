@@ -298,10 +298,6 @@ export default function App() {
 
   return (
     <>
-      <header>
-        <h1>WorkSafeBC Mileage Claim Validator</h1>
-      </header>
-
       <main>
         <section>
           <h2>Mileage Claim</h2>
