@@ -1,6 +1,20 @@
+import path from "path";
 import { Pool } from "pg";
 import type { ClaimRecord } from "./engine/anomalyChecks";
 
+// Load backend/.env before creating the database connection pool
+try {
+  process.loadEnvFile(path.join(__dirname, "..", ".env"));
+} catch {
+  console.warn("Database environment file could not be loaded.");
+}
+
+// Confirm that the database connection is configured
+if (!process.env.DATABASE_URL) {
+  console.warn("DATABASE_URL is not configured.");
+}
+
+// Create PostgreSQL connection pool
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
@@ -151,4 +165,111 @@ export async function savePassingClaim(data: SaveClaimPayload) {
   } finally {
     client.release();
   }
+}
+
+// DATABASE: Retrieve submitted claims for Accounting
+
+export async function getAllClaims() {
+  const { rows } = await pool.query(`
+    SELECT
+      c.claim_id,
+      COALESCE(e.name, c.employee_name_snapshot) AS employee_name,
+      c.travel_date,
+      c.business_purpose,
+      c.claimed_distance_km,
+      c.odometer_distance_km,
+      c.total_driven_km,
+      c.reimbursable_distance_km,
+      c.reimbursement_rate,
+      c.reimbursement_amount,
+      c.distance_check_status,
+      c.distance_check_message,
+      c.flags,
+      c.status,
+      c.created_at
+    FROM claims c
+    LEFT JOIN employees e
+      ON c.employee_id = e.employee_id
+    ORDER BY c.created_at DESC, c.claim_id DESC
+  `);
+
+  return rows;
+}
+
+// DATABASE: Retrieve a detailed individual claim
+export async function getClaimById(claimId: number) {
+  const claimResult = await pool.query(
+    `
+    SELECT
+      c.*,
+      COALESCE(e.name, c.employee_name_snapshot) AS employee_name,
+      o.name AS office_name
+    FROM claims c
+    LEFT JOIN employees e
+      ON c.employee_id = e.employee_id
+    LEFT JOIN offices o
+      ON c.office_id = o.office_id
+    WHERE c.claim_id = $1
+    `,
+    [claimId]
+  );
+
+  if (claimResult.rows.length === 0) {
+    return null;
+  }
+
+  const stopsResult = await pool.query(
+    `
+    SELECT
+      stop_id,
+      stop_order,
+      location_type,
+      location,
+      departure_time,
+      leg_distance_km,
+      leg_reimbursable_km,
+      leg_reason
+    FROM claim_stops
+    WHERE claim_id = $1
+    ORDER BY stop_order ASC
+    `,
+    [claimId]
+  );
+
+  return {
+    ...claimResult.rows[0],
+    stops: stopsResult.rows,
+  };
+}
+
+// DATABASE: Retrieve previous claims for anomaly detection
+export async function getClaimHistory(employeeName: string) {
+  const result = await pool.query(
+    `
+    SELECT
+      c.employee_name_snapshot AS employee,
+      c.travel_date AS date,
+      c.claimed_distance_km AS "claimedKm",
+      COALESCE(
+        json_agg(
+          json_build_object('address', s.location)
+          ORDER BY s.stop_order
+        ) FILTER (WHERE s.stop_id IS NOT NULL),
+        '[]'::json
+      ) AS route
+    FROM claims c
+    LEFT JOIN claim_stops s ON c.claim_id = s.claim_id
+    WHERE LOWER(TRIM(c.employee_name_snapshot)) = LOWER(TRIM($1))
+    GROUP BY c.claim_id
+    ORDER BY c.claim_id DESC
+    `,
+    [employeeName]
+  );
+
+  return result.rows.map((row) => ({
+    employee: String(row.employee),
+    date: new Date(row.date).toISOString().slice(0, 10),
+    claimedKm: Number(row.claimedKm),
+    route: row.route as { address: string }[],
+  }));
 }

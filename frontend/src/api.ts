@@ -211,3 +211,20 @@ export const checkAddresses = (addresses: string[]) =>
 export const checkClaim = (body: ClaimRequest) => post<ClaimCheck>("/api/claims/validate", body);
 export const runRules = (body: ClaimRequest) => post<ClaimReport>("/api/validate", body);
 export const getRoutes = (body: ClaimRequest) => post<TripRoutes>("/api/routes", body);
+
+// POST /api/claims: Save a validated mileage claim to PostgreSQL
+
+export interface SavedClaim {
+  claim_id: number;
+  status: "Approved" | "Flagged";
+  reimbursement_amount: string;
+  created_at: string;
+}
+
+export interface SaveClaimResponse {
+  message: string;
+  claim: SavedClaim;
+}
+
+export const submitClaim = (body: ClaimRequest) =>
+  post<SaveClaimResponse>("/api/claims", body);
