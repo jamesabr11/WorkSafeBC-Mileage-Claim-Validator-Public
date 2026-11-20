@@ -45,7 +45,7 @@ export default function DistanceResults({
     <>
       <h3>Distance Check</h3>
       {check.status === "ok" ? (
-        <p>Your claimed distance matches the Google routes for this trip.</p>
+        <p>The distance driven (odometer) matches the Google routes for this trip.</p>
       ) : (
         <p
           className={

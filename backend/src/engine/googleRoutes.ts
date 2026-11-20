@@ -5,7 +5,11 @@
 //   ROUTES_MODE          "google" or "mock". Defaults to "google" when a key
 //                        is set, otherwise "mock" (no key, no cost)
 
-import { resolveDeparture, type Departure, type DepartureInput } from "./departureTime";
+import {
+  resolveDeparture,
+  type Departure,
+  type DepartureInput,
+} from "./departureTime";
 
 const ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -20,11 +24,14 @@ const FIELD_MASK = [
   "routes.routeLabels",
   "routes.warnings",
   "routes.polyline.encodedPolyline",
+  "routes.legs.steps.distanceMeters",
+  "routes.legs.steps.navigationInstruction.maneuver",
 ].join(",");
 
 export interface RouteOption {
   distanceKm: number;
   distanceMeters: number;
+  ferryKm: number; // part of distanceKm that is a ferry crossing (0 if none)
   durationMinutes: number; // with traffic when trafficAware, otherwise same as static
   staticDurationMinutes: number; // without traffic
   trafficDelayMinutes: number;
@@ -51,6 +58,12 @@ interface GoogleRoute {
   routeLabels?: string[];
   warnings?: string[];
   polyline?: { encodedPolyline?: string };
+  legs?: {
+    steps?: {
+      distanceMeters?: number;
+      navigationInstruction?: { maneuver?: string };
+    }[];
+  }[];
 }
 
 interface GoogleResponse {
@@ -60,6 +73,19 @@ interface GoogleResponse {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const secondsOf = (d: string | undefined) => (d ? parseFloat(d) : 0);
+// Steps where the vehicle is carried instead of driven
+const FERRY_MANEUVERS = new Set(["FERRY", "FERRY_TRAIN"]);
+
+function ferryMetersOf(route: GoogleRoute): number {
+  let meters = 0;
+  for (const leg of route.legs ?? []) {
+    for (const step of leg.steps ?? []) {
+      if (FERRY_MANEUVERS.has(step.navigationInstruction?.maneuver ?? ""))
+        meters += step.distanceMeters ?? 0;
+    }
+  }
+  return meters;
+}
 
 export function routesMode(): "google" | "mock" {
   const mode = process.env.ROUTES_MODE?.trim().toLowerCase();
@@ -74,6 +100,7 @@ export function toRouteOption(route: GoogleRoute): RouteOption {
   return {
     distanceKm: round2(meters / 1000),
     distanceMeters: meters,
+    ferryKm: round2(ferryMetersOf(route) / 1000),
     durationMinutes: round2(withTraffic / 60),
     staticDurationMinutes: round2(withoutTraffic / 60),
     trafficDelayMinutes: round2(Math.max(0, withTraffic - withoutTraffic) / 60),
@@ -105,14 +132,19 @@ async function callGoogle(
 ): Promise<{ options: RouteOption[]; error: string | null }> {
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) {
-    return { options: [], error: "The Google Maps API key isn't set on the server." };
+    return {
+      options: [],
+      error: "The Google Maps API key isn't set on the server.",
+    };
   }
 
   const body: Record<string, unknown> = {
     origin: { address: origin },
     destination: { address: destination },
     travelMode: "DRIVE",
-    routingPreference: departure.trafficAware ? "TRAFFIC_AWARE" : "TRAFFIC_UNAWARE",
+    routingPreference: departure.trafficAware
+      ? "TRAFFIC_AWARE"
+      : "TRAFFIC_UNAWARE",
     computeAlternativeRoutes: true,
     languageCode: "en-CA",
     regionCode: "ca",
@@ -135,7 +167,10 @@ async function callGoogle(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
-    return { options: [], error: `Couldn't reach Google Routes: ${(err as Error).message}` };
+    return {
+      options: [],
+      error: `Couldn't reach Google Routes: ${(err as Error).message}`,
+    };
   }
 
   const data = (await res.json().catch(() => ({}))) as GoogleResponse;
@@ -169,7 +204,12 @@ export function getRouteOptions(
   const source = routesMode();
   const from = origin.trim();
   const to = destination.trim();
-  const key = [source, from.toLowerCase(), to.toLowerCase(), departure.sentToGoogle ?? "no-traffic"].join("|");
+  const key = [
+    source,
+    from.toLowerCase(),
+    to.toLowerCase(),
+    departure.sentToGoogle ?? "no-traffic",
+  ].join("|");
 
   const cached = cache.get(key);
   if (cached) return cached;
@@ -177,7 +217,11 @@ export function getRouteOptions(
   const lookup = (async (): Promise<RouteLookup> => {
     const base = { origin: from, destination: to, departure, source };
     if (!from || !to) {
-      return { ...base, options: [], error: "Both a start and an end address are needed." };
+      return {
+        ...base,
+        options: [],
+        error: "Both a start and an end address are needed.",
+      };
     }
     if (source === "mock") {
       return { ...base, options: mockOptions(departure), error: null };

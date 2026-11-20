@@ -15,7 +15,7 @@ export interface ValidationResult {
 
 function resolveLocation(
   point: RoutePoint,
-  claim: { homeAddress: string; assignedOffice: string }
+  claim: { homeAddress: string; assignedOffice: string },
 ): string {
   switch (point.type) {
     case "home":
@@ -49,7 +49,7 @@ function checkAddressSource(
   text: string,
   source: AddressSource,
   fields: { address: string; note: string },
-  label: string
+  label: string,
 ) {
   if (!text.trim()) return;
   if (source.manualEntry) {
@@ -79,12 +79,9 @@ export function validateClaim(claim: Claim): ValidationResult {
   const purpose = claim.purpose.trim();
   const points = claim.route ?? [];
 
-  let claimed: number;
-  if (typeof claim.claimedDistance === "string") {
-    claimed = parseFloat(claim.claimedDistance);
-  } else {
-    claimed = claim.claimedDistance;
-  }
+  const odometerRaw = claim.odometer ?? "";
+  const driven =
+    typeof odometerRaw === "string" ? parseFloat(odometerRaw) : odometerRaw;
 
   // Employee information (warnings)
   if (!name) {
@@ -113,14 +110,15 @@ export function validateClaim(claim: Claim): ValidationResult {
       manualNote: claim.homeAddressManualNote,
     },
     { address: "homeAddress", note: "homeAddressManualNote" },
-    "Home address"
+    "Home address",
   );
 
   if (!assignedOffice) {
     warnings.push({
       level: "warning",
       field: "assignedOffice",
-      message: "Please select your assigned WorkSafeBC office so commute rules can be applied.",
+      message:
+        "Please select your assigned WorkSafeBC office so commute rules can be applied.",
     });
   }
 
@@ -157,7 +155,8 @@ export function validateClaim(claim: Claim): ValidationResult {
     errors.push({
       level: "error",
       field: "route",
-      message: "A trip needs at least two stops: where it starts and where it goes.",
+      message:
+        "A trip needs at least two stops: where it starts and where it goes.",
     });
   }
 
@@ -169,59 +168,26 @@ export function validateClaim(claim: Claim): ValidationResult {
     });
   }
 
-  // Claimed distance (error/warning)
-  if (Number.isNaN(claimed) || claimed <= 0 || !Number.isFinite(claimed)) {
+  // Distance driven per odometer (error/warning)
+  if (Number.isNaN(driven) || driven <= 0 || !Number.isFinite(driven)) {
     errors.push({
       level: "error",
-      field: "claimedDistance",
-      message: "Please enter your claimed trip distance, must be greater than 0 km.",
+      field: "odometer",
+      message:
+        "Please enter the distance driven shown on your odometer. It must be greater than 0 km.",
     });
-  } else if (claimed > 850) {
+  } else if (driven > 850) {
     warnings.push({
       level: "warning",
-      field: "claimedDistance",
-      message: "This distance is over 850 km. Claims this long may need additional approval.",
+      field: "odometer",
+      message:
+        "This distance is over 850 km. Claims this long may need additional approval.",
     });
   }
 
   // Route point validation
-  let previousDeparture: { label: string; time: string } | null = null;
-
   points.forEach((point, i) => {
     const label = pointLabel(i);
-
-    // Departure time (error) for every point the employee left, i.e. all but
-    // the final destination. The form's time input gives "HH:mm" in 24-hour
-    // form. A claim-level departureTime still counts for the origin.
-    // Each departure must be later than the one before it.
-    if (i === 0 || i < points.length - 1) {
-      const departureTime =
-        point.departureTime?.trim() || (i === 0 ? claim.departureTime?.trim() ?? "" : "");
-      if (!departureTime) {
-        errors.push({
-          level: "error",
-          field: `route.${i}.departureTime`,
-          message: `${label}: Please enter the departure time.`,
-        });
-        previousDeparture = null;
-      } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)) {
-        errors.push({
-          level: "error",
-          field: `route.${i}.departureTime`,
-          message: `${label}: Please enter the departure time as hours and minutes, for example 08:30.`,
-        });
-        previousDeparture = null;
-      } else {
-        if (previousDeparture && departureTime <= previousDeparture.time) {
-          errors.push({
-            level: "error",
-            field: `route.${i}.departureTime`,
-            message: `${label}: The departure time must be later than the departure time from ${previousDeparture.label} (${previousDeparture.time}).`,
-          });
-        }
-        previousDeparture = { label, time: departureTime };
-      }
-    }
 
     if (!point.type) {
       errors.push({
@@ -259,7 +225,8 @@ export function validateClaim(claim: Claim): ValidationResult {
         errors.push({
           level: "error",
           field: `route.${i}.location`,
-          message: 'This is your assigned office. Choose "Assigned WorkSafeBC office" as the location type instead.',
+          message:
+            'This is your assigned office. Choose "Assigned WorkSafeBC office" as the location type instead.',
         });
       } else if (!officeById(point.location)) {
         errors.push({
@@ -293,7 +260,7 @@ export function validateClaim(claim: Claim): ValidationResult {
         point.location,
         point,
         { address: `route.${i}.location`, note: `route.${i}.manualNote` },
-        label
+        label,
       );
     }
 
@@ -305,7 +272,8 @@ export function validateClaim(claim: Claim): ValidationResult {
         errors.push({
           level: "error",
           field: `route.${i}.type`,
-          message: "These two are the same location. Please check both entries.",
+          message:
+            "These two are the same location. Please check both entries.",
         });
       }
     }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { get, useFieldArray, useForm, type UseFormRegisterReturn } from "react-hook-form";
 import {
   addressesToVerify,
@@ -113,7 +113,6 @@ function AddressSource({
 const emptyPoint = {
   type: "" as const,
   location: "",
-  departureTime: "",
   placeId: "",
   manualEntry: false,
   manualNote: "",
@@ -143,18 +142,12 @@ export default function App() {
       date: "",
       purpose: "",
       route: [emptyPoint, emptyPoint], // Origin, Stop 1, etc.
-      claimedDistance: ""
+      odometer: ""
     },
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: "route" });
   const count = fields.length;
-
-  // The last point is the final destination, which has no departure time.
-  // Clear any time left over from when it was a middle stop.
-  useEffect(() => {
-    if (count > 1) setValue(`route.${count - 1}.departureTime`, "");
-  }, [count, setValue]);
 
   // Re-checked on every change, using the same rules as before
   const values = watch();
@@ -508,21 +501,6 @@ export default function App() {
                       </div>
                     )}
 
-                    {isFinal ? (
-                      <p className="field-note">No departure time needed for the final destination.</p>
-                    ) : (
-                      <p>
-                        <label htmlFor={`departure-time-${index}`}>Departure time:</label>
-                        <br />
-                        <input
-                          type="time"
-                          id={`departure-time-${index}`}
-                          {...register(`route.${index}.departureTime`)}
-                        />
-                        <FieldIssues issues={issuesFor(`route.${index}.departureTime`)} />
-                      </p>
-                    )}
-
                     {count > 2 && index > 0 && (
                       <button type="button" onClick={() => remove(index)}>
                         Remove {label.toLowerCase()}
@@ -543,22 +521,7 @@ export default function App() {
               </p>
 
               <p>
-                <label htmlFor="claimed-distance">Reimbursable Distance Claimed (km):</label>
-                <br />
-                <input
-                  type="number"
-                  id="claimed-distance"
-                  min="0"
-                  step="0.1"
-                  placeholder="Please enter your claimed trip distance"
-                  required
-                  {...register("claimedDistance")}
-                />
-                <FieldIssues issues={issuesFor("claimedDistance")} />
-              </p>
-
-              <p>
-                <label htmlFor="odometer">Distance Driven per Odometer (km):</label>
+                <label htmlFor="odometer">Distance Driven (km):</label>
                 <br />
                 <input
                   type="number"

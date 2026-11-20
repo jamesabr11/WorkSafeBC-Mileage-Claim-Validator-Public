@@ -28,7 +28,6 @@ export const LOCATION_TYPES: { value: Exclude<LocationType, "">; label: string }
 export interface RoutePoint {
   type: LocationType;
   location: string;
-  departureTime: string;
   placeId: string;
   manualEntry: boolean;
   manualNote: string;
@@ -44,7 +43,6 @@ export interface ClaimFormValues {
   date: string;
   purpose: string;
   route: RoutePoint[];
-  claimedDistance: string;
   odometer: string;
 }
 
@@ -167,7 +165,6 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
   const assignedOffice = claim.assignedOffice.trim();
   const purpose = claim.purpose.trim();
   const points = claim.route ?? [];
-  const claimed = parseFloat(claim.claimedDistance);
   const driven = parseFloat(claim.odometer)
 
   // --------------------------------------------------------------
@@ -215,12 +212,6 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
     add("error", "route", "A trip needs at least two stops: where it starts and where it goes.");
   }
 
-  // Reimbursable distance claimed
-
-  if (Number.isNaN(claimed) || claimed <= 0) {
-    add("error", "claimedDistance", "Please enter the distance you are claiming for reimbursement. It must be greater than 0 km.");
-  }
-
   // Distance driven (odometer)
   if (Number.isNaN(driven) || driven <= 0) {
     add("error", "odometer", "Please enter the distance driven shown on your odometer. It must be greater than 0 km.");
@@ -228,27 +219,9 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
     add("warning", "odometer", "This distance is over 850 km. Claims this long may need additional approval.");
   }
 
-  // Reimbursement can't exceed what was driven
-  if (!Number.isNaN(claimed) && !Number.isNaN(driven) && claimed > driven) {
-    add("warning", "claimedDistance", "The reimbursable distance is more than the distance driven. Please check both numbers.");
-  }
 
   points.forEach((point, i) => {
     const label = pointLabel(i);
-
-    // Departure time for every point the employee left ("HH:MM" 24-hour format)
-    if (i === 0 || i < points.length - 1) {
-      if (!point.departureTime) {
-        add("error", `route.${i}.departureTime`, "Please enter your departure time.", label);
-      } else if (i > 0 && points[i - 1].departureTime && point.departureTime <= points[i - 1].departureTime) {
-        add(
-          "error",
-          `route.${i}.departureTime`,
-          `The departure time must be later than the departure time from ${pointLabel(i - 1)} (${points[i - 1].departureTime}).`,
-          label
-        );
-      }
-    }
 
     if (!point.type) {
       add("error", `route.${i}.type`, "Please select the location type.", label);
