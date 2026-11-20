@@ -6,6 +6,7 @@ import {
   MAX_STOPS,
   pointLabel,
   resolveLocation,
+  routePointNames,
   validateClaim,
   type ClaimFormValues,
   type Issue,
@@ -36,7 +37,14 @@ type ServerState =
   | { status: "error"; message: string }
   | { status: "review"; requestKey: string; items: ReviewItem[] }
   | { status: "rejected"; requestKey: string; check: ClaimCheck }
-  | { status: "done"; requestKey: string; check: ClaimCheck; report: ClaimReport; routes: TripRoutes };
+  | {
+      status: "done";
+      requestKey: string;
+      check: ClaimCheck;
+      report: ClaimReport;
+      routes: TripRoutes;
+      pointNames: string[]; // route points as entered, for the results
+    };
 
 function FieldIssues({ issues }: { issues: Issue[] }) {
   return (
@@ -220,7 +228,14 @@ export default function App() {
         return;
       }
       const [report, routes] = await Promise.all([runRules(request), getRoutes(request)]);
-      setServer({ status: "done", requestKey, check, report, routes });
+      setServer({
+        status: "done",
+        requestKey,
+        check,
+        report,
+        routes,
+        pointNames: routePointNames(data),
+      });
     } catch (err) {
       setServer({ status: "error", message: (err as Error).message });
     }
@@ -594,7 +609,13 @@ export default function App() {
               <p className="field-warning">Addresses weren't verified. The server isn't connected to Google.</p>
             )}
 
-            {server.status === "done" && <DistanceResults report={server.report} routes={server.routes} />}
+            {server.status === "done" && (
+              <DistanceResults
+                report={server.report}
+                routes={server.routes}
+                pointNames={server.pointNames}
+              />
+            )}
 
             {server.status === "done" && !isStale && <RouteMap routes={server.routes} />}
             {/* Submit validated claim to PostgreSQL */}
@@ -624,18 +645,10 @@ export default function App() {
                       {savedClaim.claim.claim_id}
                     </p>
 
+                    {/* Status and reimbursement amount are for Accounting only
+                        (see the Review claims page), so they aren't shown here. */}
                     <p>
-                      <strong>Status:</strong>{" "}
-                      {savedClaim.claim.status}
-                    </p>
-
-                    <p>
-                      <strong>Reimbursement:</strong> $
-                      {Number(savedClaim.claim.reimbursement_amount).toFixed(2)}
-                    </p>
-
-                    <p>
-                      Your mileage claim has been saved successfully.
+                      Your mileage claim has been sent to Accounting for review.
                     </p>
                   </div>
                 )}

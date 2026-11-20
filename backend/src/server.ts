@@ -136,15 +136,16 @@ app.post("/api/validate", async (req, res) => {
     route: b.route,
     homeAddress: String(b.homeAddress ?? ""),
     assignedOfficeAddress: String(b.assignedOfficeAddress ?? ""),
-    claimedDistance: String(b.claimedDistance ?? ""),
     date: b.date === undefined ? undefined : String(b.date),
     odometer: b.odometer === undefined ? undefined : String(b.odometer),
   });
 
-  // Anomaly flags. Needs the employee's name and the date; skipped if either is missing.
-  const claimedKm = Number(b.claimedDistance);
+  // Anomaly flags, using the odometer distance as the claim. Needs the employee's
+  // name, the date and a distance; skipped if any is missing.
+  const claimedKm = Number(b.odometer);
+  const hasDistance = String(b.odometer ?? "").trim() !== "" && Number.isFinite(claimedKm);
   const flags =
-    b.name && b.date && Number.isFinite(claimedKm)
+    b.name && b.date && hasDistance
       ? checkAnomalies(
           {
             employee: String(b.name),
@@ -286,50 +287,25 @@ app.post("/api/claims", async (req, res) => {
       "terminal",
     ]);
 
-    // Validate route stops and departure times
+    // Validate route stops (trip date only: no departure times)
     const validRoute = b.route.every(
-      (
-        stop: {
-          type?: unknown;
-          address?: unknown;
-          departureTime?: unknown;
-        },
-        index: number
-      ) => {
-        if (!stop || typeof stop !== "object") {
-          return false;
-        }
-
-        const isFinalStop = index === b.route.length - 1;
-
-        const validTime = isFinalStop
-          ? stop.departureTime === "" ||
-            stop.departureTime === undefined
-          : typeof stop.departureTime === "string" &&
-            /^([01]\d|2[0-3]):[0-5]\d$/.test(stop.departureTime);
-
-        return (
-          typeof stop.type === "string" &&
-          validTypes.has(stop.type) &&
-          typeof stop.address === "string" &&
-          stop.address.trim().length > 0 &&
-          validTime
-        );
-      }
+      (stop: { type?: unknown; address?: unknown }) =>
+        Boolean(stop) &&
+        typeof stop === "object" &&
+        typeof stop.type === "string" &&
+        validTypes.has(stop.type) &&
+        typeof stop.address === "string" &&
+        stop.address.trim().length > 0
     );
-    const claimedDistance = Number(b.claimedDistance);
+
+    // The odometer distance is the claim; there is no separate claimed distance
     const odometer = Number(b.odometer);
 
     if (
       !validRoute ||
-      b.claimedDistance === undefined ||
-      b.claimedDistance === null ||
-      String(b.claimedDistance).trim() === "" ||
       b.odometer === undefined ||
       b.odometer === null ||
       String(b.odometer).trim() === "" ||
-      !Number.isFinite(claimedDistance) ||
-      claimedDistance < 0 ||
       !Number.isFinite(odometer) ||
       odometer < 0
     ) {
@@ -344,9 +320,7 @@ app.post("/api/claims", async (req, res) => {
       route: b.route,
       homeAddress: b.homeAddress,
       assignedOfficeAddress: b.assignedOfficeAddress,
-      claimedDistance: String(claimedDistance),
       date: b.date,
-      departureTime: b.departureTime,
       odometer: String(odometer),
     });
 
@@ -358,7 +332,7 @@ app.post("/api/claims", async (req, res) => {
      {
        employee: b.name,
        date: b.date,
-       claimedKm: claimedDistance,
+       claimedKm: odometer,
        route: b.route.map((stop: { address: string }) => ({
        address: stop.address,
     })),
@@ -389,9 +363,7 @@ app.post("/api/claims", async (req, res) => {
       name: b.name,
       assignedOffice: b.assignedOffice,
       date: b.date,
-      departureTime: b.departureTime,
       purpose: b.purpose,
-      claimedDistance,
       odometer,
       route: b.route.map(
         (stop: {
@@ -400,14 +372,12 @@ app.post("/api/claims", async (req, res) => {
           placeId?: string;
           manualEntry?: boolean;
           manualNote?: string;
-          departureTime?: string;
         }) => ({
           type: stop.type,
           address: stop.address,
           placeId: stop.placeId,
           manualEntry: stop.manualEntry === true,
           manualNote: stop.manualNote,
-          departureTime: stop.departureTime,
         })
       ),
       report: {

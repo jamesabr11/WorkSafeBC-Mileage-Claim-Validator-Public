@@ -89,7 +89,34 @@ export function resolveLocation(
   }
 }
 
-export type AddressField = "homeAddress" | `route.${number}.location`;
+// A short name for each route point, as entered on the form: "Home", an office
+// name such as "Surrey office", or the address or place typed for other stops.
+export function routePointNames(
+  claim: Pick<ClaimFormValues, "route" | "assignedOffice">
+): string[] {
+  const officeName = (id: string) => {
+    const name = officeById(id)?.name;
+    if (!name) return "WorkSafeBC office";
+    return /office/i.test(name) ? name : `${name} office`;
+  };
+  return claim.route.map((point) => {
+    switch (point.type) {
+      case "home":
+        return "Home";
+      case "assigned-office":
+        return officeName(claim.assignedOffice);
+      case "non-assigned-office":
+        return officeName(point.location);
+      case "non-worksafebc":
+      case "terminal":
+        return point.location.trim() || "Unnamed stop";
+      default:
+        return "Unnamed stop";
+    }
+  });
+}
+
+export type AddressField ="homeAddress" | `route.${number}.location`;
 
 // One distinct address and every form field that holds it
 export interface AddressTarget {

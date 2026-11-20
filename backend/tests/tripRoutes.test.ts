@@ -79,7 +79,6 @@ test("rules engine gives the same results as with the original stub (mock mode)"
     ],
     homeAddress: "Home",
     assignedOfficeAddress: "Surrey office",
-    claimedDistance: "19",
     odometer: "19",
   });
   assert.equal(report.legs[0].drivenKm, 19);

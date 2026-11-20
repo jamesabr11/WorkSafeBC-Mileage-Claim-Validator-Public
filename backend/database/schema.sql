@@ -11,11 +11,9 @@ CREATE TABLE IF NOT EXISTS claims (
   claim_id SERIAL PRIMARY KEY,
   employee_name_snapshot VARCHAR(150), -- employee name as typed on the claim; used to match claim history
   office_id VARCHAR(50) REFERENCES offices(office_id) ON DELETE SET NULL,
-  travel_date DATE NOT NULL,
-  departure_time TIME,
+  travel_date DATE NOT NULL,          -- trip date only; departure times are not collected
   business_purpose TEXT NOT NULL,
-  claimed_distance_km NUMERIC(8, 2) NOT NULL,
-  odometer_distance_km NUMERIC(8, 2) NOT NULL,
+  odometer_distance_km NUMERIC(8, 2) NOT NULL, -- distance driven as entered; this is the claim
   total_driven_km NUMERIC(8, 2),
   reimbursable_distance_km NUMERIC(8, 2),
   reimbursement_rate NUMERIC(6, 2) NOT NULL DEFAULT 0.70,
@@ -38,7 +36,6 @@ CREATE TABLE IF NOT EXISTS claim_stops (
   place_id VARCHAR(255),
   manual_entry BOOLEAN NOT NULL DEFAULT FALSE,
   manual_note TEXT,
-  departure_time TIME,
   leg_distance_km NUMERIC(8, 2),      -- distance from this stop to the next
   leg_reimbursable_km NUMERIC(8, 2),  -- reimbursable km for this leg
   leg_reason TEXT                     -- rule engine explanation

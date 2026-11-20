@@ -40,7 +40,7 @@ export default function AppShell() {
           <h1>WorkSafeBC Mileage Claim Validator</h1>
           <nav className="page-tabs" aria-label="Pages">
             <a href="#" aria-current={page.name === "submit" ? "page" : undefined}>
-              Submit claim
+              Submit a claim
             </a>
             <a href="#review" aria-current={page.name === "review" ? "page" : undefined}>
               Review claims

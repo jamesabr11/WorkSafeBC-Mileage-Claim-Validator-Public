@@ -21,9 +21,8 @@ export interface ClaimInput {
   route: ClaimPoint[];
   homeAddress: string;
   assignedOfficeAddress: string;
-  claimedDistance: string; // total for the whole trip, as typed
   date?: string; // [google-routes] added: "YYYY-MM-DD", kept for the claim
-  odometer?: string; // distance driven, as typed
+  odometer?: string; // distance driven, as typed; this is the claim
 }
 
 export interface LegReport {

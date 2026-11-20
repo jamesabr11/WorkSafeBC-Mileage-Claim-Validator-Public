@@ -35,11 +35,19 @@ function RouteLine({ option, tags }: { option: RouteOption; tags: string }) {
 export default function DistanceResults({
   report,
   routes,
+  pointNames,
 }: {
   report: ClaimReport;
   routes: TripRoutes;
+  pointNames: string[]; // route points as entered on the form, in trip order
 }) {
   const check = report.distanceCheck;
+  // Leg i runs from route point i to point i + 1, e.g. "Home → Surrey office".
+  // Falls back to the server's label ("Origin to Stop 1") if a name is missing.
+  const legName = (i: number, fallback: string) =>
+    pointNames[i] && pointNames[i + 1]
+      ? `${pointNames[i]} → ${pointNames[i + 1]}`
+      : fallback;
 
   return (
     <>
@@ -66,9 +74,9 @@ export default function DistanceResults({
           </tr>
         </thead>
         <tbody>
-          {report.legs.map((leg) => (
-            <tr key={leg.label}>
-              <td>{leg.label}</td>
+          {report.legs.map((leg, i) => (
+            <tr key={i}>
+              <td>{legName(i, leg.label)}</td>
               <td>{km(leg.drivenKm)}</td>
               <td>{km(leg.km)}</td>
               <td>{leg.reason}</td>
@@ -100,9 +108,9 @@ export default function DistanceResults({
           These are sample routes. The server isn't connected to Google.
         </p>
       )}
-      {routes.legs.map((leg) => (
-        <div key={leg.label}>
-          <h4>{leg.label}</h4>
+      {routes.legs.map((leg, i) => (
+        <div key={i}>
+          <h4>{legName(i, leg.label)}</h4>
           <p>{leg.departure.note}</p>
           {leg.error ? (
             <p className="field-error">{leg.error}</p>

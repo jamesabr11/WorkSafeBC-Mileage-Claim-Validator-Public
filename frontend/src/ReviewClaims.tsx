@@ -18,6 +18,7 @@ const FLAG_LABELS: Record<string, string> = {
   weekend_travel: "Weekend travel",
   holiday_travel: "Statutory holiday",
   manual_address: "Address entered by hand",
+  distance_check: "Distance check",
 };
 
 const DISTANCE_CHECK_LABELS: Record<string, string> = {
@@ -32,13 +33,30 @@ const money = (value: string | null) =>
   value === null ? "—" : `$${Number(value).toFixed(2)}`;
 const locationLabel = (type: string) =>
   LOCATION_TYPES.find((t) => t.value === type)?.label ?? type;
-const time = (value: string | null) => (value ? value.slice(0, 5) : null);
+
+// Everything that made a claim "Flagged": its stored flags, plus a failed distance
+// check, which flags the claim (see savePassingClaim in backend/src/db.ts) but
+// isn't stored in the flags column.
+function reviewReasons(claim: ClaimSummary): StoredFlag[] {
+  if (claim.distance_check_status === "ok") return claim.flags;
+  const label =
+    DISTANCE_CHECK_LABELS[claim.distance_check_status] ?? claim.distance_check_status;
+  return [
+    {
+      type: "distance_check",
+      message: claim.distance_check_message
+        ? `${label}. ${claim.distance_check_message}`
+        : `${label}.`,
+    },
+    ...claim.flags,
+  ];
+}
 
 function StatusBadge({ claim }: { claim: ClaimSummary }) {
   const flagged = claim.status === "Flagged";
   return (
     <span className={flagged ? "status-badge flagged" : "status-badge approved"}>
-      {flagged ? `⚠ Flagged (${claim.flags.length})` : "✓ Approved"}
+      {flagged ? `⚠ Flagged (${reviewReasons(claim).length})` : "✓ Approved"}
     </span>
   );
 }
@@ -122,7 +140,7 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
                 <th>Claim #</th>
                 <th>Employee</th>
                 <th>Travel date</th>
-                <th>Claimed</th>
+                <th>Driven (odometer)</th>
                 <th>Reimbursable</th>
                 <th>Amount</th>
                 <th>Status</th>
@@ -141,7 +159,7 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
                   </td>
                   <td>{c.employee_name ?? "—"}</td>
                   <td>{c.travel_date}</td>
-                  <td>{km(c.claimed_distance_km)}</td>
+                  <td>{km(c.odometer_distance_km)}</td>
                   <td>{km(c.reimbursable_distance_km)}</td>
                   <td>{money(c.reimbursement_amount)}</td>
                   <td><StatusBadge claim={c} /></td>
@@ -184,10 +202,10 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
         <StatusBadge claim={claim} />
       </div>
 
-      {claim.flags.length > 0 && (
+      {reviewReasons(claim).length > 0 && (
         <div className="flag-panel" role="note">
           <h4>Flagged for review</h4>
-          <FlagList flags={claim.flags} />
+          <FlagList flags={reviewReasons(claim)} />
         </div>
       )}
 
@@ -206,17 +224,9 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
         <dl className="claim-fields">
           <dt>Travel date</dt>
           <dd>{claim.travel_date}</dd>
-          {time(claim.departure_time) && (
-            <>
-              <dt>Departure time</dt>
-              <dd>{time(claim.departure_time)}</dd>
-            </>
-          )}
           <dt>Business purpose</dt>
           <dd>{claim.business_purpose}</dd>
-          <dt>Claimed distance</dt>
-          <dd>{km(claim.claimed_distance_km)}</dd>
-          <dt>Odometer distance</dt>
+          <dt>Distance driven (odometer)</dt>
           <dd>{km(claim.odometer_distance_km)}</dd>
         </dl>
       </fieldset>
@@ -233,9 +243,6 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
                   <span className="stop-type">({locationLabel(stop.location_type)})</span>
                 </div>
                 <div>{stop.location}</div>
-                {time(stop.departure_time) && (
-                  <div className="field-note">Departed at {time(stop.departure_time)}</div>
-                )}
                 {stop.manual_entry && (
                   <div className="field-warning">
                     Entered by hand{stop.manual_note ? `: ${stop.manual_note}` : ""}

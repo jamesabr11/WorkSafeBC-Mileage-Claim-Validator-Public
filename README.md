@@ -27,7 +27,7 @@ This tool checks a claim **before** it is submitted, so employees can fix common
 **Objectives**
 
 * Validate required mileage claim information.
-* Compare the claimed distance with a calculated driving distance.
+* Compare the distance driven (odometer) with a calculated driving distance.
 * Apply selected travel policy rules (see [Travel Policy Rules](#travel-policy-rules)).
 * Flag unusual or potentially anomalous entries, without ever rejecting a claim automatically.
 * Give clear, actionable feedback so employees can correct problems themselves.
@@ -251,7 +251,7 @@ If the claim changes after validation, the results are marked out of date and th
   ],
   "homeAddress": "8008 Jadetree Ct, Vancouver, BC",
   "assignedOfficeAddress": "5500 152 St, Surrey, BC",
-  "claimedDistance": "32",
+  "odometer": "32",
   "date": "2026-10-13"
 }
 ```
@@ -302,8 +302,8 @@ The verdict comes from Google's `possibleNextAction`, except that an `ACCEPT` be
 * Each leg returns up to three routes with distance, travel time with and without traffic, a summary, and an encoded route line.
 * **Trip date only:** departure times are not collected. Routes requests use `TRAFFIC_UNAWARE`, so travel times are average/static. Distances (what the mileage check uses) are unaffected. The travel date is still kept on the claim and shown in the results note.
 * Results are cached for identical requests, so the same pair of addresses in one claim costs one Google call.
-* **Distance check:** the claimed (odometer) distance is compared with the range from the shortest to the longest route for each leg, summed over the trip, with a 2 km tolerance (`distanceCheck.ts`). If any leg has no route, the check is skipped.
-* `POST /api/routes` returns, per leg, the route options, which is shortest and fastest, any error, and a short note that times are traffic-unaware. For the trip, it returns the combined routes and the shortest and longest totals. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored there.
+* **Distance check:** the odometer distance (the claim) is compared with the range from the shortest to the longest route for each leg, summed over the trip, with a 2 km tolerance (`distanceCheck.ts`). If any leg has no route, the check is skipped.
+* `POST /api/routes` returns, per leg, the route options, which is shortest and fastest, any error, and a short note that times are traffic-unaware. For the trip, it returns the combined routes and the shortest and longest totals. `homeAddress`, `assignedOfficeAddress`, and `odometer` are ignored there.
 * The rules engine calls Google through `routeStub.ts` (`getRouteKms()`), which returns kilometres for each leg's default (first) route. Lines changed for the Routes integration are marked `[google-routes]` in `server.ts`, `runClaim.ts`, and `routeStub.ts`.
 
 ### Route Map (Google Maps JavaScript API)
@@ -345,7 +345,7 @@ curl http://localhost:3001/api/health
 
 curl -s -X POST http://localhost:3001/api/claims/validate \
   -H "Content-Type: application/json" \
-  -d '{"name":"","homeAddress":"","assignedOffice":"","date":"2099-01-01","purpose":"","route":[{"type":"home","location":""}],"claimedDistance":"-50"}'
+  -d '{"name":"","homeAddress":"","assignedOffice":"","date":"2099-01-01","purpose":"","route":[{"type":"home","location":""}],"odometer":"-50"}'
 ```
 
 The second request should return `"valid": false` with errors for a future date, missing purpose, incomplete route, invalid distance, and home address needed (among others), plus warnings for name, home address, and assigned office. On Windows, run these in Git Bash; PowerShell handles the JSON quotes differently.
@@ -356,7 +356,6 @@ Visual checks of the map (rendering, markers, zoom and pan, mobile layout) need 
 
 * **Backend build fails:** `npm run build` in `backend/` reports `Cannot find module 'pg'`. `src/db.ts` imports `pg`, which isn't in `package.json`, and nothing else imports `db.ts` yet.
 * **Missing home address blocks every leg:** the rules engine needs the home-to-assigned-office distance before calculating any leg, so without a home address even full-mileage legs return "Could not get a distance."
-* **"Claimed distance" is ambiguous:** the check compares the claimed distance with the distance driven. In sponsor Example 3, entering the reimbursable 34.7 km is flagged as outside the 60.55 to 68.99 km driving range. The form field's label should state which distance is expected.
 * **Not yet included:** round-trip calculation, and flags for BC statutory holidays, ferry distance, tolls, and address partial matches.
 * **Map:** the map shows only each leg's default route, not the alternatives, and uses Google's legacy `Marker`.
 * **Proof of concept:** no database or authentication; claim history for anomaly checks comes from sample data.

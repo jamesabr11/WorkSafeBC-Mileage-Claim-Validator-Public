@@ -18,7 +18,6 @@ export interface ClaimRequest {
   assignedOfficeAddress: string;
   date: string; // "YYYY-MM-DD"
   purpose: string;
-  claimedDistance: string;
   odometer: string;
   route: {
     type: string;
@@ -41,7 +40,6 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
     assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
     date: values.date,
     purpose: values.purpose,
-    claimedDistance: values.odometer,  // the backend still calls this field claimedDistance
     odometer: values.odometer,
     route: values.route.map((point) => ({
       type: point.type,
@@ -241,8 +239,7 @@ export interface ClaimSummary {
   employee_name: string | null;
   travel_date: string; // "YYYY-MM-DD"
   business_purpose: string;
-  claimed_distance_km: string;
-  odometer_distance_km: string;
+  odometer_distance_km: string; // distance driven as entered; this is the claim
   total_driven_km: string | null;
   reimbursable_distance_km: string | null;
   reimbursement_rate: string;
@@ -261,7 +258,6 @@ export interface ClaimStop {
   location: string;
   manual_entry: boolean;
   manual_note: string | null;
-  departure_time: string | null;
   leg_distance_km: string | null;
   leg_reimbursable_km: string | null;
   leg_reason: string | null;
@@ -270,7 +266,6 @@ export interface ClaimStop {
 export interface ClaimDetail extends ClaimSummary {
   office_id: string | null;
   office_name: string | null;
-  departure_time: string | null;
   routes_source: string;
   stops: ClaimStop[];
 }

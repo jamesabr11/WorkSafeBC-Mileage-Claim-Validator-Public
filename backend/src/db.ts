@@ -33,17 +33,14 @@ export interface SaveClaimPayload {
   name: string;
   assignedOffice: string;
   date: string;
-  departureTime?: string;
   purpose: string;
-  claimedDistance: number;
-  odometer: number;
+  odometer: number; // distance driven; this is the claim
   route: {
     type: string;
     address: string;
     placeId?: string;
     manualEntry: boolean;
     manualNote?: string;
-    departureTime?: string;
   }[];
   report: {
     legs: { km: number | null; reason: string; drivenKm: number | null }[];
@@ -69,19 +66,17 @@ export async function savePassingClaim(data: SaveClaimPayload) {
 
     const claimRes = await client.query(
       `INSERT INTO claims (
-        employee_name_snapshot, office_id, travel_date, departure_time,
-        business_purpose, claimed_distance_km, odometer_distance_km,
+        employee_name_snapshot, office_id, travel_date,
+        business_purpose, odometer_distance_km,
         total_driven_km, reimbursable_distance_km, reimbursement_rate, reimbursement_amount,
         distance_check_status, distance_check_message, routes_source, flags, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
       RETURNING claim_id, status, reimbursement_amount, created_at`,
       [
         data.name.trim() || null,
         data.assignedOffice || null,
         data.date,
-        data.departureTime || null,
         data.purpose.trim(),
-        data.claimedDistance,
         data.odometer,
         data.report.totalDrivenKm,
         data.report.totalReimbursableKm,
@@ -103,9 +98,9 @@ export async function savePassingClaim(data: SaveClaimPayload) {
       await client.query(
         `INSERT INTO claim_stops (
           claim_id, stop_order, location_type, location, place_id,
-          manual_entry, manual_note, departure_time,
+          manual_entry, manual_note,
           leg_distance_km, leg_reimbursable_km, leg_reason
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [
           claimId,
           i,
@@ -114,7 +109,6 @@ export async function savePassingClaim(data: SaveClaimPayload) {
           stop.placeId || null,
           stop.manualEntry,
           stop.manualNote?.trim() || null,
-          stop.departureTime || null,
           leg?.drivenKm ?? null,
           leg?.km ?? null,
           leg?.reason ?? null,
@@ -141,7 +135,6 @@ export async function getAllClaims() {
       c.employee_name_snapshot AS employee_name,
       TO_CHAR(c.travel_date, 'YYYY-MM-DD') AS travel_date,
       c.business_purpose,
-      c.claimed_distance_km,
       c.odometer_distance_km,
       c.total_driven_km,
       c.reimbursable_distance_km,
@@ -169,9 +162,7 @@ export async function getClaimById(claimId: number) {
       c.office_id,
       o.name AS office_name,
       TO_CHAR(c.travel_date, 'YYYY-MM-DD') AS travel_date,
-      c.departure_time,
       c.business_purpose,
-      c.claimed_distance_km,
       c.odometer_distance_km,
       c.total_driven_km,
       c.reimbursable_distance_km,
@@ -204,7 +195,6 @@ export async function getClaimById(claimId: number) {
       location,
       manual_entry,
       manual_note,
-      departure_time,
       leg_distance_km,
       leg_reimbursable_km,
       leg_reason
@@ -228,7 +218,7 @@ export async function getClaimHistory(employeeName: string) {
     SELECT
       c.employee_name_snapshot AS employee,
       c.travel_date AS date,
-      c.claimed_distance_km AS "claimedKm",
+      c.odometer_distance_km AS "claimedKm", -- the odometer distance is the claim
       COALESCE(
         json_agg(
           json_build_object('address', s.location)
