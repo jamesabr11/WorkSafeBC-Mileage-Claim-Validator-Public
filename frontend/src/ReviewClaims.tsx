@@ -10,6 +10,8 @@ import {
   type StoredFlag,
 } from "./api";
 import { LOCATION_TYPES } from "./validateClaim";
+import RouteMap from "./RouteMap";
+import { planSavedRoute } from "./routeMapPlan";
 
 const FLAG_LABELS: Record<string, string> = {
   duplicate: "Duplicate claim",
@@ -184,6 +186,9 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
       .catch((err: Error) => setError(err.message));
   }, [id]);
 
+  // Built once per claim so the map isn't redrawn on every render
+  const savedPlan = useMemo(() => (claim ? planSavedRoute(claim.stops) : null), [claim]);
+
   const back = (
     <button type="button" className="link-button" onClick={onBack}>
       ← Back to all claims
@@ -260,6 +265,21 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
           })}
         </ol>
       </fieldset>
+
+      {/* The route the claim was checked and paid on, saved at submission */}
+      <div className="review-map">
+        {savedPlan ? (
+          <RouteMap savedPlan={savedPlan} />
+        ) : (
+          <>
+            <h3>Route map</h3>
+            <p className="field-note">
+              No route map is saved for this claim. Maps are only kept for claims
+              submitted with Google routes (not mock mode) after maps were added.
+            </p>
+          </>
+        )}
+      </div>
 
       <fieldset>
         <legend>Reimbursement</legend>

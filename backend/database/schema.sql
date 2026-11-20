@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS claim_stops (
   manual_note TEXT,
   leg_distance_km NUMERIC(8, 2),      -- distance from this stop to the next
   leg_reimbursable_km NUMERIC(8, 2),  -- reimbursable km for this leg
-  leg_reason TEXT                     -- rule engine explanation
+  leg_reason TEXT,                    -- rule engine explanation
+  leg_polyline TEXT                   -- Google encoded route line to the next stop, for the review map
 );
 
 CREATE INDEX IF NOT EXISTS idx_claims_employee_date ON claims(LOWER(TRIM(employee_name_snapshot)), travel_date);

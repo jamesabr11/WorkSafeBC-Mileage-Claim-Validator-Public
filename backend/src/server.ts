@@ -9,7 +9,7 @@ import express from "express";
 import cors from "cors";
 import { runClaim } from "./engine/runClaim";
 import { getTripRoutes, type TripPoint } from "./engine/tripRoutes"; // [google-routes] added
-import { routesMode } from "./engine/googleRoutes"; // [google-routes] added
+import { getRouteOptions, routesMode } from "./engine/googleRoutes"; // [google-routes] added; getRouteOptions for saved route lines
 import { validateAddresses } from "./engine/googleAddressValidation"; // [address-validation] added
 import {
   addressValidationSchema,
@@ -358,6 +358,23 @@ app.post("/api/claims", async (req, res) => {
       return;
     }
 
+    // Route line for each leg, so the Review claims page can draw the map.
+    // Same lookup the mileage calculation just made (Google's default route,
+    // which the claim is paid on), so it comes from the route cache.
+    // Null in mock mode or if a lookup fails; the claim still saves without a map.
+    const legPolylines: (string | null)[] = await Promise.all(
+      b.route.slice(0, -1).map(async (stop: { address: string }, i: number) => {
+        try {
+          const lookup = await getRouteOptions(stop.address, b.route[i + 1].address, {
+            date: b.date,
+          });
+          return lookup.options[0]?.encodedPolyline ?? null;
+        } catch {
+          return null;
+        }
+      })
+    );
+
     // Insert claim and stops into PostgreSQL
     const savedClaim = await savePassingClaim({
       name: b.name,
@@ -384,6 +401,7 @@ app.post("/api/claims", async (req, res) => {
         ...report,
         flags,
       },
+      legPolylines,
       routesSource: routesMode(),
     });
 

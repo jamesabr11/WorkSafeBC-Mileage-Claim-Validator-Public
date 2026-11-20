@@ -261,6 +261,7 @@ export interface ClaimStop {
   leg_distance_km: string | null;
   leg_reimbursable_km: string | null;
   leg_reason: string | null;
+  leg_polyline: string | null; // encoded route line to the next stop; null for the last stop
 }
 
 export interface ClaimDetail extends ClaimSummary {

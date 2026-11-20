@@ -549,3 +549,14 @@ main > section:last-child h2 {
         margin-bottom: 10px;
     }
 }
+
+/* Review claims: route map on one claim */
+.review-map {
+    margin: 0 0 24px;
+}
+
+.review-map h3 {
+    margin: 0 0 8px;
+    color: #263746;
+    font-size: 17px;
+}

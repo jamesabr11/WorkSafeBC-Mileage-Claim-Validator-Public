@@ -49,6 +49,7 @@ export interface SaveClaimPayload {
     distanceCheck: { status: string; message?: string };
     flags?: unknown[];
   };
+  legPolylines?: (string | null)[]; // encoded route line per leg, for the review map
   routesSource?: string;
   ratePerKm?: number;
 }
@@ -99,8 +100,8 @@ export async function savePassingClaim(data: SaveClaimPayload) {
         `INSERT INTO claim_stops (
           claim_id, stop_order, location_type, location, place_id,
           manual_entry, manual_note,
-          leg_distance_km, leg_reimbursable_km, leg_reason
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          leg_distance_km, leg_reimbursable_km, leg_reason, leg_polyline
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [
           claimId,
           i,
@@ -112,6 +113,7 @@ export async function savePassingClaim(data: SaveClaimPayload) {
           leg?.drivenKm ?? null,
           leg?.km ?? null,
           leg?.reason ?? null,
+          data.legPolylines?.[i] ?? null, // undefined for the final stop
         ]
       );
     }
@@ -197,7 +199,8 @@ export async function getClaimById(claimId: number) {
       manual_note,
       leg_distance_km,
       leg_reimbursable_km,
-      leg_reason
+      leg_reason,
+      leg_polyline
     FROM claim_stops
     WHERE claim_id = $1
     ORDER BY stop_order ASC
