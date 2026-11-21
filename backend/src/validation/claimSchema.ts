@@ -18,10 +18,18 @@ const addressSourceFields = {
   manualNote: z.string().max(MAX_NOTE_LENGTH).optional(),
 };
 
+// [places] lat/lng from Place Details when a suggestion is picked (null if unknown)
+const coordFields = {
+  lat: z.number().finite().min(-90).max(90).nullable().optional(),
+  lng: z.number().finite().min(-180).max(180).nullable().optional(),
+  verifiedTerminal: z.boolean().optional(),
+};
+
 const routePointSchema = z.object({
   type: locationTypeEnum,
   location: z.string(),
   ...addressSourceFields, // [places] added
+  ...coordFields, // [places] lat/lng handoff for rules engine
 });
 
 export const claimSchema = z.object({
@@ -31,7 +39,11 @@ export const claimSchema = z.object({
   homeAddressPlaceId: addressSourceFields.placeId,
   homeAddressManualEntry: addressSourceFields.manualEntry,
   homeAddressManualNote: addressSourceFields.manualNote,
+  homeAddressLat: coordFields.lat,
+  homeAddressLng: coordFields.lng,
   assignedOffice: z.string(),
+  assignedOfficeLat: coordFields.lat,
+  assignedOfficeLng: coordFields.lng,
   date: z.string(),
   purpose: z.string(),
   route: z.array(routePointSchema),

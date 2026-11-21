@@ -156,20 +156,52 @@ test("mock mode is ignored in production", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("selecting a suggestion asks only for the place ID, with the session token", async () => {
-  const calls = stubFetch(200, { id: "ChIJ-abc" });
-  assert.equal(await selectPlace("ChIJ-abc", "token-1"), true);
+test("selecting a suggestion returns lat/lng and types, with the session token", async () => {
+  const calls = stubFetch(200, {
+    id: "ChIJ-abc",
+    location: { latitude: 49.2, longitude: -123.1 },
+    types: ["street_address"],
+  });
+  const details = await selectPlace("ChIJ-abc", "token-1");
+  assert.equal(details.ok, true);
+  assert.equal(details.lat, 49.2);
+  assert.equal(details.lng, -123.1);
+  assert.equal(details.verifiedTerminal, false);
+  assert.deepEqual(details.types, ["street_address"]);
 
   const url = new URL(calls[0].url);
   assert.equal(url.origin + url.pathname, "https://places.googleapis.com/v1/places/ChIJ-abc");
   assert.equal(url.searchParams.get("sessionToken"), "token-1");
   assert.equal(calls[0].method, "GET");
-  assert.equal(calls[0].headers["X-Goog-FieldMask"], "id");
+  assert.equal(calls[0].headers["X-Goog-FieldMask"], "id,location,types");
 });
 
-test("a failed selection returns false instead of throwing", async () => {
+test("a travel terminal place is marked verifiedTerminal", async () => {
+  stubFetch(200, {
+    id: "ChIJ-yvr",
+    location: { latitude: 49.19, longitude: -123.18 },
+    types: ["airport", "point_of_interest"],
+  });
+  const details = await selectPlace("ChIJ-yvr", "token-1");
+  assert.equal(details.ok, true);
+  assert.equal(details.verifiedTerminal, true);
+});
+
+test("a failed selection returns ok: false instead of throwing", async () => {
   stubFetch(404, { error: { message: "not found" } });
-  assert.equal(await selectPlace("ChIJ-missing", "token-1"), false);
+  const details = await selectPlace("ChIJ-missing", "token-1");
+  assert.equal(details.ok, false);
+  assert.equal(details.lat, null);
+  assert.equal(details.lng, null);
+  assert.equal(details.verifiedTerminal, false);
+});
+
+test("mock mode returns sample lat/lng for known place IDs", async () => {
+  process.env.PLACES_MODE = "mock";
+  const details = await selectPlace("mock-yvr");
+  assert.equal(details.ok, true);
+  assert.equal(details.verifiedTerminal, true);
+  assert.ok(details.lat !== null && details.lng !== null);
 });
 
 test("request checks reject short input and odd tokens", () => {

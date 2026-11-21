@@ -3,6 +3,10 @@ export interface Office {
   name: string;
   address: string;
   region: string;
+  // Optional fixed coords for near-office checks (fill when known).
+  // Until set, Austin can geocode `address` once or leave near-office flags off.
+  lat?: number;
+  lng?: number;
 }
 
 export const OFFICES: Office[] = [

@@ -15,12 +15,22 @@ const TYPE_MAP: Record<string, Location> = {
 export interface ClaimPoint {
   type: string; // form value, e.g. "non-worksafebc"
   address: string; // already turned into text (resolveLocation in the form)
+  // [places] lat/lng handoff: set when the stop was picked from Google (or
+  // copied from home / assigned office). Null when unknown / manual entry.
+  // Austin: use for near-home (2+3) and near-office terminal checks.
+  lat?: number | null;
+  lng?: number | null;
+  verifiedTerminal?: boolean; // Place types include airport / ferry / transit
 }
 
 export interface ClaimInput {
   route: ClaimPoint[];
   homeAddress: string;
+  homeLat?: number | null;
+  homeLng?: number | null;
   assignedOfficeAddress: string;
+  assignedOfficeLat?: number | null;
+  assignedOfficeLng?: number | null;
   claimedDistance: string; // total for the whole trip, as typed
   date?: string; // [google-routes] added: "YYYY-MM-DD", kept for the claim
   odometer?: string; // distance driven, as typed

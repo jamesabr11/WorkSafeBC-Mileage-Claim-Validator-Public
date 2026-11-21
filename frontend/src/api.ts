@@ -14,8 +14,12 @@ export interface ClaimRequest {
   homeAddressPlaceId: string; // set when picked from Google's suggestions
   homeAddressManualEntry: boolean; // entered by hand; flagged for Accounting
   homeAddressManualNote: string;
+  homeAddressLat: number | null; // Place Details when home was picked
+  homeAddressLng: number | null;
   assignedOffice: string; // office id
   assignedOfficeAddress: string;
+  assignedOfficeLat: number | null; // from office list when filled
+  assignedOfficeLng: number | null;
   date: string; // "YYYY-MM-DD"
   purpose: string;
   claimedDistance: string;
@@ -27,18 +31,60 @@ export interface ClaimRequest {
     placeId: string;
     manualEntry: boolean;
     manualNote: string;
+    lat: number | null;
+    lng: number | null;
+    verifiedTerminal: boolean;
   }[];
 }
 
+function coordsForPoint(
+  point: ClaimFormValues["route"][number],
+  values: ClaimFormValues,
+): { lat: number | null; lng: number | null; verifiedTerminal: boolean } {
+  if (point.type === "home") {
+    return {
+      lat: values.homeAddressLat,
+      lng: values.homeAddressLng,
+      verifiedTerminal: false,
+    };
+  }
+  if (point.type === "assigned-office") {
+    const office = officeById(values.assignedOffice);
+    return {
+      lat: office?.lat ?? null,
+      lng: office?.lng ?? null,
+      verifiedTerminal: false,
+    };
+  }
+  if (point.type === "non-assigned-office") {
+    const office = officeById(point.location);
+    return {
+      lat: office?.lat ?? null,
+      lng: office?.lng ?? null,
+      verifiedTerminal: false,
+    };
+  }
+  return {
+    lat: point.lat,
+    lng: point.lng,
+    verifiedTerminal: point.verifiedTerminal,
+  };
+}
+
 export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
+  const office = officeById(values.assignedOffice);
   return {
     name: values.name,
     homeAddress: values.homeAddress.trim(),
     homeAddressPlaceId: values.homeAddressPlaceId,
     homeAddressManualEntry: values.homeAddressManualEntry,
     homeAddressManualNote: values.homeAddressManualNote.trim(),
+    homeAddressLat: values.homeAddressLat,
+    homeAddressLng: values.homeAddressLng,
     assignedOffice: values.assignedOffice,
-    assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
+    assignedOfficeAddress: office?.address ?? "",
+    assignedOfficeLat: office?.lat ?? null,
+    assignedOfficeLng: office?.lng ?? null,
     date: values.date,
     purpose: values.purpose,
     claimedDistance: values.claimedDistance,
@@ -50,6 +96,7 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
       placeId: point.placeId,
       manualEntry: point.manualEntry,
       manualNote: point.manualNote.trim(),
+      ...coordsForPoint(point, values),
     })),
   };
 }
@@ -197,14 +244,45 @@ export async function suggestPlaces(
   }
 }
 
-// POST /api/places/select: ends the typing session for a picked suggestion
-export function selectPlace(placeId: string, sessionToken: string): void {
-  void fetch(`${API_URL}/api/places/select`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ placeId, sessionToken }),
-  }).catch(() => {});
+// POST /api/places/select: ends the session and returns lat/lng (+ terminal types)
+export interface PlaceDetails {
+  ok: boolean;
+  lat: number | null;
+  lng: number | null;
+  types: string[];
+  verifiedTerminal: boolean;
 }
+
+const emptyPlaceDetails = (): PlaceDetails => ({
+  ok: false,
+  lat: null,
+  lng: null,
+  types: [],
+  verifiedTerminal: false,
+});
+
+export async function selectPlace(
+  placeId: string,
+  sessionToken: string,
+): Promise<PlaceDetails> {
+  try {
+    const res = await fetch(`${API_URL}/api/places/select`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ placeId, sessionToken }),
+    });
+    if (!res.ok) return emptyPlaceDetails();
+    return (await res.json()) as PlaceDetails;
+  } catch {
+    return emptyPlaceDetails();
+  }
+}
+
+export type PickedPlace = PlaceSuggestion & {
+  lat: number | null;
+  lng: number | null;
+  verifiedTerminal: boolean;
+};
 
 export const checkAddresses = (addresses: string[]) =>
   post<AddressCheck>("/api/addresses/validate", { addresses });

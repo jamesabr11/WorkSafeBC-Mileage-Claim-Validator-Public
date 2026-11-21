@@ -11,7 +11,8 @@
 //
 // Each address field uses a session token. The typing requests in a session
 // that ends with a Place Details call are billed as one session, so a picked
-// suggestion is followed by selectPlace(), which asks only for the place ID.
+// suggestion is followed by selectPlace(), which returns lat/lng (and types)
+// for near-home / near-office checks in the rules engine.
 
 const AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete";
 const DETAILS_URL = "https://places.googleapis.com/v1/places/";
@@ -62,6 +63,17 @@ interface GoogleAutocompleteResponse {
   error?: { message?: string };
 }
 
+// Sample coords for mock Place Details (near-home checks in local work)
+const MOCK_DETAILS: Record<string, { lat: number; lng: number; types: string[] }> = {
+  "mock-jadetree": { lat: 49.2065, lng: -123.1408, types: ["street_address"] },
+  "mock-king-george": { lat: 49.1865, lng: -122.8490, types: ["street_address"] },
+  "mock-kingsway-street": { lat: 49.2295, lng: -123.0045, types: ["route"] },
+  "mock-kingsway": { lat: 49.2298, lng: -123.0052, types: ["street_address"] },
+  "mock-yvr": { lat: 49.1967, lng: -123.1815, types: ["airport"] },
+  "mock-tsawwassen": { lat: 49.0085, lng: -123.1320, types: ["ferry_terminal"] },
+  "mock-horseshoe-bay": { lat: 49.3771, lng: -123.2717, types: ["ferry_terminal"] },
+};
+
 const MOCK_PLACES: PlaceSuggestion[] = [
   { placeId: "mock-jadetree", text: "8008 Jadetree Court, Vancouver, BC, Canada", mainText: "8008 Jadetree Court", secondaryText: "Vancouver, BC, Canada", precise: true },
   { placeId: "mock-king-george", text: "10362 King George Boulevard, Surrey, BC, Canada", mainText: "10362 King George Boulevard", secondaryText: "Surrey, BC, Canada", precise: true },
@@ -71,6 +83,39 @@ const MOCK_PLACES: PlaceSuggestion[] = [
   { placeId: "mock-tsawwassen", text: "Tsawwassen Ferry Terminal, Delta, BC, Canada", mainText: "Tsawwassen Ferry Terminal", secondaryText: "Delta, BC, Canada", precise: true },
   { placeId: "mock-horseshoe-bay", text: "Horseshoe Bay Ferry Terminal, West Vancouver, BC, Canada", mainText: "Horseshoe Bay Ferry Terminal", secondaryText: "West Vancouver, BC, Canada", precise: true },
 ];
+
+export interface PlaceDetails {
+  ok: boolean;
+  lat: number | null;
+  lng: number | null;
+  types: string[];
+  // True when Google (or mock) classifies the place as an airport / ferry / transit terminal
+  verifiedTerminal: boolean;
+}
+
+const emptyDetails = (): PlaceDetails => ({
+  ok: false,
+  lat: null,
+  lng: null,
+  types: [],
+  verifiedTerminal: false,
+});
+
+const TERMINAL_TYPE_SET = new Set(TERMINAL_TYPES);
+
+export function isVerifiedTerminal(types: string[]): boolean {
+  return types.some((type) => TERMINAL_TYPE_SET.has(type));
+}
+
+function detailsFrom(lat: number | null, lng: number | null, types: string[]): PlaceDetails {
+  return {
+    ok: lat !== null && lng !== null,
+    lat,
+    lng,
+    types,
+    verifiedTerminal: isVerifiedTerminal(types),
+  };
+}
 
 export function placesMode(): "google" | "mock" {
   const mode = process.env.PLACES_MODE?.trim().toLowerCase();
@@ -159,15 +204,30 @@ export async function suggestPlaces(
   return { source, suggestions, error: null };
 }
 
-// Ends the typing session for a picked suggestion. Asks only for the place ID,
-// the cheapest Place Details request. Returns false on any failure.
-export async function selectPlace(placeId: string, sessionToken?: string): Promise<boolean> {
-  if (placesMode() === "mock") return true;
+interface GooglePlaceDetails {
+  id?: string;
+  types?: string[];
+  location?: { latitude?: number; longitude?: number };
+  error?: { message?: string };
+}
+
+// Ends the typing session for a picked suggestion and returns lat/lng + types.
+// Failures return ok: false with null coords (never throw), so the form can
+// still accept the address; near-home checks simply skip stops without coords.
+export async function selectPlace(
+  placeId: string,
+  sessionToken?: string,
+): Promise<PlaceDetails> {
+  if (placesMode() === "mock") {
+    const mock = MOCK_DETAILS[placeId];
+    if (!mock) return emptyDetails();
+    return detailsFrom(mock.lat, mock.lng, mock.types);
+  }
 
   const key = process.env.GOOGLE_PLACES_API_KEY;
   if (!key) {
     console.error("Places: GOOGLE_PLACES_API_KEY isn't set");
-    return false;
+    return emptyDetails();
   }
 
   const url = new URL(DETAILS_URL + encodeURIComponent(placeId));
@@ -175,17 +235,26 @@ export async function selectPlace(placeId: string, sessionToken?: string): Promi
 
   try {
     const res = await fetch(url, {
-      headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "id" },
+      headers: {
+        "X-Goog-Api-Key": key,
+        "X-Goog-FieldMask": "id,location,types",
+      },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
+    const data = (await res.json().catch(() => ({}))) as GooglePlaceDetails;
     if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       console.error(`Places: details HTTP ${res.status}: ${data.error?.message ?? "no details"}`);
-      return false;
+      return emptyDetails();
     }
-    return true;
+    const lat = data.location?.latitude;
+    const lng = data.location?.longitude;
+    return detailsFrom(
+      typeof lat === "number" ? lat : null,
+      typeof lng === "number" ? lng : null,
+      data.types ?? [],
+    );
   } catch (err) {
     console.error(`Places: couldn't reach Google: ${(err as Error).message}`);
-    return false;
+    return emptyDetails();
   }
 }

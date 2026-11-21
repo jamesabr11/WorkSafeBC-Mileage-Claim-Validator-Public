@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
-import { selectPlace, suggestPlaces, type PlaceKind, type PlaceSuggestion } from "./api";
+import {
+  selectPlace,
+  suggestPlaces,
+  type PickedPlace,
+  type PlaceKind,
+  type PlaceSuggestion,
+} from "./api";
 
 const MIN_CHARS = 3;
 const DEBOUNCE_MS = 300;
@@ -16,7 +22,7 @@ interface Props {
   kind: PlaceKind;
   registration: UseFormRegisterReturn;
   suggest: boolean; // false while the employee is entering the address by hand
-  onPick: (suggestion: PlaceSuggestion) => void;
+  onPick: (suggestion: PickedPlace) => void;
   onType: () => void; // the text changed, so any earlier pick no longer applies
   onCantFind: () => void; // switch to entering the address by hand
 }
@@ -95,12 +101,25 @@ export default function AddressAutocomplete({
       setHint(NOT_SPECIFIC);
       return;
     }
-    onPick(suggestion);
-    if (sessionToken.current) selectPlace(suggestion.placeId, sessionToken.current);
+    const token = sessionToken.current;
     sessionToken.current = null;
     setSuggestions([]);
     setHint("");
     close();
+
+    // End the Places session and attach lat/lng for the rules engine. If Details
+    // fails, still accept the pick with null coords (employee isn't blocked).
+    void (async () => {
+      const details = token
+        ? await selectPlace(suggestion.placeId, token)
+        : { ok: false, lat: null, lng: null, types: [], verifiedTerminal: false };
+      onPick({
+        ...suggestion,
+        lat: details.lat,
+        lng: details.lng,
+        verifiedTerminal: details.verifiedTerminal || (kind === "terminal" && details.ok),
+      });
+    })();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

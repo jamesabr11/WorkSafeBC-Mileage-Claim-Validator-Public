@@ -7,6 +7,9 @@ export interface Office {
   name: string;
   address: string;
   region: string;
+  // Optional fixed coords for near-office checks (fill when known)
+  lat?: number;
+  lng?: number;
 }
 
 export const OFFICES: Office[] = [

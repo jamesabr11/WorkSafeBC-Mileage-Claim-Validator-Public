@@ -31,6 +31,9 @@ export interface RoutePoint {
   placeId: string;
   manualEntry: boolean;
   manualNote: string;
+  lat: number | null; // Place Details when picked; null if unknown / manual
+  lng: number | null;
+  verifiedTerminal: boolean; // true for verified airport / ferry / transit
 }
 
 export interface ClaimFormValues {
@@ -39,6 +42,8 @@ export interface ClaimFormValues {
   homeAddressPlaceId: string;
   homeAddressManualEntry: boolean;
   homeAddressManualNote: string;
+  homeAddressLat: number | null;
+  homeAddressLng: number | null;
   assignedOffice: string;
   date: string;
   purpose: string;

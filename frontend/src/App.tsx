@@ -114,6 +114,9 @@ const emptyPoint = {
   placeId: "",
   manualEntry: false,
   manualNote: "",
+  lat: null as number | null,
+  lng: null as number | null,
+  verifiedTerminal: false,
 };
 
 const addressKey = (address: string) => address.trim().toLowerCase();
@@ -136,11 +139,14 @@ export default function App() {
       homeAddressPlaceId: "",
       homeAddressManualEntry: false,
       homeAddressManualNote: "",
+      homeAddressLat: null,
+      homeAddressLng: null,
       assignedOffice: "",
       date: "",
       purpose: "",
       route: [emptyPoint, emptyPoint], // Origin, Stop 1, etc.
-      claimedDistance: ""
+      claimedDistance: "",
+      odometer: "",
     },
   });
 
@@ -285,9 +291,19 @@ export default function App() {
                   onPick={ (suggestion) => {
                     setValue("homeAddress", suggestion.text, { shouldTouch: true, shouldDirty: true });
                     setValue("homeAddressPlaceId", suggestion.placeId);
+                    setValue("homeAddressLat", suggestion.lat);
+                    setValue("homeAddressLng", suggestion.lng);
                   } }
-                  onType={ () => setValue("homeAddressPlaceId", "") }
-                  onCantFind={ () => setValue("homeAddressManualEntry", true) }
+                  onType={ () => {
+                    setValue("homeAddressPlaceId", "");
+                    setValue("homeAddressLat", null);
+                    setValue("homeAddressLng", null);
+                  } }
+                  onCantFind={ () => {
+                    setValue("homeAddressManualEntry", true);
+                    setValue("homeAddressLat", null);
+                    setValue("homeAddressLng", null);
+                  } }
                 />
                 <FieldIssues issues={ issuesFor("homeAddress") } />
                 <AddressSource
@@ -365,6 +381,9 @@ export default function App() {
                             setValue(`route.${index}.placeId`, "");
                             setValue(`route.${index}.manualEntry`, false);
                             setValue(`route.${index}.manualNote`, "");
+                            setValue(`route.${index}.lat`, null);
+                            setValue(`route.${index}.lng`, null);
+                            setValue(`route.${index}.verifiedTerminal`, false);
                             setValue(`route.${index}.type`, event.target.value as LocationType, {
                               shouldTouch: true,
                             });
@@ -436,9 +455,22 @@ export default function App() {
                           onPick={ (suggestion) => {
                             setValue(`route.${index}.location`, suggestion.text, { shouldTouch: true, shouldDirty: true });
                             setValue(`route.${index}.placeId`, suggestion.placeId);
+                            setValue(`route.${index}.lat`, suggestion.lat);
+                            setValue(`route.${index}.lng`, suggestion.lng);
+                            setValue(`route.${index}.verifiedTerminal`, suggestion.verifiedTerminal);
                           } }
-                          onType={ () => setValue(`route.${index}.placeId`, "") }
-                          onCantFind={ () => setValue(`route.${index}.manualEntry`, true) }
+                          onType={ () => {
+                            setValue(`route.${index}.placeId`, "");
+                            setValue(`route.${index}.lat`, null);
+                            setValue(`route.${index}.lng`, null);
+                            setValue(`route.${index}.verifiedTerminal`, false);
+                          } }
+                          onCantFind={ () => {
+                            setValue(`route.${index}.manualEntry`, true);
+                            setValue(`route.${index}.lat`, null);
+                            setValue(`route.${index}.lng`, null);
+                            setValue(`route.${index}.verifiedTerminal`, false);
+                          } }
                         />
                         <FieldIssues issues={ issuesFor(`route.${index}.location`) } />
                         <AddressSource

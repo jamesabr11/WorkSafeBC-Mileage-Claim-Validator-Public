@@ -113,9 +113,8 @@ app.post("/api/places/select", async (req, res) => {
     res.status(400).json({ error: "placeId is required" });
     return;
   }
-  res.json({
-    ok: await selectPlace(parsed.data.placeId, parsed.data.sessionToken),
-  });
+  // Place Details: lat/lng + verifiedTerminal for near-home / terminal checks
+  res.json(await selectPlace(parsed.data.placeId, parsed.data.sessionToken));
 });
 
 // Takes the claim, runs the rules engine, returns the per-leg results.
@@ -129,7 +128,11 @@ app.post("/api/validate", async (req, res) => {
   const report = await runClaim({
     route: b.route,
     homeAddress: String(b.homeAddress ?? ""),
+    homeLat: b.homeAddressLat ?? null,
+    homeLng: b.homeAddressLng ?? null,
     assignedOfficeAddress: String(b.assignedOfficeAddress ?? ""),
+    assignedOfficeLat: b.assignedOfficeLat ?? null,
+    assignedOfficeLng: b.assignedOfficeLng ?? null,
     claimedDistance: String(b.claimedDistance ?? ""),
     date: b.date === undefined ? undefined : String(b.date),
     odometer: b.odometer === undefined ? undefined : String(b.odometer),
