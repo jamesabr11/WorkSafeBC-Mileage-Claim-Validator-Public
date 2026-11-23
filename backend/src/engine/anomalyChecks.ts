@@ -14,7 +14,13 @@ export const MIN_HISTORY_FOR_HIGH_MILEAGE = 3; // need at least this many past c
 export interface ClaimRecord {
   employee: string; // name as typed on the form
   date: string; // YYYY-MM-DD
-  route: { address: string; type?: string; lat?: unknown; lng?: unknown }[]; // stops in order
+  route: {
+    address: string;
+    type?: string;
+    lat?: unknown;
+    lng?: unknown;
+    verifiedTerminal?: boolean;
+  }[]; // stops in order
   claimedKm: number;
   home?: { lat?: unknown; lng?: unknown }; // only on the claim being checked
   offices?: OfficeGeo[]; // offices with coordinates
@@ -42,7 +48,8 @@ export interface Flag {
     | "high_mileage"
     | "weekend_travel"
     | "holiday_travel"
-    | NearbyFlag["type"];
+    | NearbyFlag["type"]
+    | "unverified_terminal";
   message: string;
 }
 
@@ -113,5 +120,13 @@ export function checkAnomalies(
       claim.offices ?? [],
     ),
   );
+  claim.route.forEach((p, i) => {
+    if (p.type === "terminal" && p.verifiedTerminal !== true) {
+      flags.push({
+        type: "unverified_terminal",
+        message: `Stop ${i + 1} is a travel terminal that was not picked from the airport, ferry or station list. Check that it is a real terminal.`,
+      });
+    }
+  });
   return flags;
 }
