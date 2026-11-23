@@ -2,15 +2,22 @@
 // A flag never rejects a claim, it only advises (per the sponsor's story).
 // All the numbers below are team placeholders, not confirmed by the sponsor.
 import Holidays from "date-holidays";
+import {
+  checkNearbyStops,
+  type NearbyFlag,
+  type OfficeGeo,
+} from "./nearbyChecks";
 export const DUPLICATE_KM_MARGIN = 5; // same trip if distances are within this many km
-export const HIGH_MILEAGE_MULTIPLIER = 1.2; // flag if more than 2x the employee's average
+export const HIGH_MILEAGE_MULTIPLIER = 1.2; // flag if more than 20% above the employee's average
 export const MIN_HISTORY_FOR_HIGH_MILEAGE = 3; // need at least this many past claims
 
 export interface ClaimRecord {
   employee: string; // name as typed on the form
   date: string; // YYYY-MM-DD
-  route: { address: string }[]; // stops in order
+  route: { address: string; type?: string; lat?: unknown; lng?: unknown }[]; // stops in order
   claimedKm: number;
+  home?: { lat?: unknown; lng?: unknown }; // only on the claim being checked
+  offices?: OfficeGeo[]; // offices with coordinates
 }
 
 const bc = new Holidays("CA", "BC");
@@ -34,7 +41,8 @@ export interface Flag {
     | "possible_duplicate"
     | "high_mileage"
     | "weekend_travel"
-    | "holiday_travel";
+    | "holiday_travel"
+    | NearbyFlag["type"];
   message: string;
 }
 
@@ -98,5 +106,12 @@ export function checkAnomalies(
       message: "This trip is on a weekend.",
     });
   }
+  flags.push(
+    ...checkNearbyStops(
+      claim.route.map((p) => ({ type: p.type ?? "", lat: p.lat, lng: p.lng })),
+      claim.home ?? {},
+      claim.offices ?? [],
+    ),
+  );
   return flags;
 }

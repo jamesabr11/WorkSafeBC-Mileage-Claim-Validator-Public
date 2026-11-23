@@ -52,7 +52,7 @@ export interface ClaimReport {
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
-
+const avg = (nums: number[]) => nums.reduce((s, n) => s + n, 0) / nums.length;
 // [google-routes] was: export function runClaim(input: ClaimInput): ClaimReport {
 export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
   const { route, homeAddress, assignedOfficeAddress } = input;
@@ -87,11 +87,8 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
       continue;
     }
 
-    shortest.push(Math.min(...routes.map((r) => r.drivenKm)));
-    longest.push(Math.max(...routes.map((r) => r.drivenKm)));
-
-    // The form has one claimed total, so each leg uses Google's first (default) route.
-    const legKm = routes[0].drivenKm;
+    // Each leg uses the average of the routes Google returned.
+    const legKm = round(avg(routes.map((r) => r.drivenKm)));
     const ferryKm = routes[0].ferryKm;
     // [google-routes] was: getRouteKms(assignedOfficeAddress, b.address)[0];
     const locationAddress = to === "home" ? a.address : b.address;
@@ -125,10 +122,10 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
           status: "cannot_check",
           message: "Could not check the odometer distance against routes.",
         }
-      : checkClaimedDistance(driven, [
-          round(shortest.reduce((s, n) => s + n, 0)),
-          round(longest.reduce((s, n) => s + n, 0)),
-        ]);
+      : checkClaimedDistance(
+          driven,
+          round(legs.reduce((s, l) => s + (l.drivenKm ?? 0), 0)),
+        );
 
   const done = legs.length > 0 && legs.every((l) => l.km !== null);
   return {

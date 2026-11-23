@@ -29,8 +29,12 @@ test("same employee, date, route and distance is a duplicate", () => {
   assert.deepEqual(types(claim("2026-09-02", 24)), ["duplicate"]);
 });
 
-test("a distance within the 1 km margin is still a duplicate", () => {
-  assert.deepEqual(types(claim("2026-09-02", 24.8)), ["duplicate"]);
+test("a distance within the 5 km margin is still a duplicate", () => {
+  assert.deepEqual(types(claim("2026-09-02", 28)), ["duplicate"]); // 4 km apart
+});
+
+test("a distance more than 5 km apart is a possible duplicate, not a duplicate", () => {
+  assert.deepEqual(types(claim("2026-09-02", 30)), ["possible_duplicate"]); // 6 km apart
 });
 
 test("same date, start and end but a different distance is a possible duplicate", () => {
@@ -51,7 +55,7 @@ test("employee names match regardless of case and spacing", () => {
   ]);
 });
 
-test("a claim over 2x the employee's average is flagged as high mileage", () => {
+test("a claim more than 20% above the employee's average is flagged as high mileage", () => {
   assert.deepEqual(types(claim("2026-10-01", 80)), ["high_mileage"]);
 });
 
