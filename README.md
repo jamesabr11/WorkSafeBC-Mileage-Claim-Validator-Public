@@ -176,7 +176,7 @@ Each Google API has its own key, restricted in Google Cloud to that API only. No
 | `PLACES_MODE` | `mock` returns a few sample suggestions. Blank otherwise | n/a |
 | `PORT` | Backend port (default `3001`) | n/a |
 | `DATABASE_URL` | PostgreSQL connection, for example `postgresql://worksafebc_app:<password>@localhost:5432/worksafebc`. See [Database Setup](#database-setup) | n/a |
-| `SITE_PASSWORD` | Hosted demo only. One shared password for the whole site (the browser's login box; any username). Blank means no password | n/a |
+| `SITE_PASSWORD` | Hosted demo only. One shared password for the whole site, asked for on a login page and remembered for 7 days. Blank means no password | n/a |
 | `GOOGLE_MAPS_BROWSER_KEY` | Hosted demo only. The browser Maps key, handed to the page by `GET /api/config`. Locally, use `VITE_GOOGLE_MAPS_API_KEY` in `frontend/.env` instead | Maps JavaScript API |
 
 Behaviour without keys:
@@ -413,7 +413,7 @@ gcloud projects add-iam-policy-binding $project --member $sa --role roles/run.bu
    ```
 
    The first run asks to create an Artifact Registry repository (answered yes automatically) and takes 5 to 10 minutes. It ends by printing the site address, `https://mileage-validator-<...>.us-west1.run.app`.
-2. Open the address. The browser asks for a username and password: type anything as the username and the site password.
+2. Open the address. Enter the site password on the login page.
 3. Lock the browser key to the site. In **Credentials**, edit `GOOGLE_MAPS_BROWSER_KEY`, choose **Websites**, and add `https://mileage-validator-<...>.us-west1.run.app/*` (your address). Keep `http://localhost:5173/*` only if you also use this key locally.
 4. Submit a test claim, then check it on **Review claims**, with its map.
 5. Send the sponsors the address and the password.
@@ -564,6 +564,7 @@ Tests mock Google responses, so no API keys are needed.
 | Rules engine | Trip-type rules, sponsor worked examples, and rule coverage (`ruleEngine`, `examples`, `ruleCoverage`) |
 | Routes | Google client, caching, errors, mock mode, trip-date notes, and multi-leg combining (`googleRoutes`, `tripRoutes`, `departureTime`) |
 | Distance and anomalies | Odometer range check and anomaly flags (`distanceCheck`, `anomalyChecks`, `manualAddressFlags`) |
+| Site password | Login page, session cookie, and what's blocked when not signed in (`sitePassword`) |
 | Addresses | Address Validation verdicts and Places suggestions (`addressValidation`, `googlePlaces`) |
 | Claim validation | Zod schema and claim rules (`validateClaim`) |
 | Frontend map | Map data and ordering (`routeMapPlan`) and the Maps API loader, including failure and retry (`mapsLoader`) |
