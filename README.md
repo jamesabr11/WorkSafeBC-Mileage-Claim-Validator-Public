@@ -14,10 +14,11 @@ A standalone proof-of-concept web application that checks WorkSafeBC mileage cla
 8. [Environment Configuration](#environment-configuration)
 9. [Database Setup](#database-setup)
 10. [Running the Application](#running-the-application)
-11. [API Integration and Workflow](#api-integration-and-workflow)
-12. [Testing](#testing)
-13. [Known Limitations](#known-limitations)
-14. [Open Questions for the Sponsor](#open-questions-for-the-sponsor)
+11. [Deploying to Cloud Run](#deploying-to-cloud-run)
+12. [API Integration and Workflow](#api-integration-and-workflow)
+13. [Testing](#testing)
+14. [Known Limitations](#known-limitations)
+15. [Open Questions for the Sponsor](#open-questions-for-the-sponsor)
 
 ## Project Overview
 
@@ -175,6 +176,8 @@ Each Google API has its own key, restricted in Google Cloud to that API only. No
 | `PLACES_MODE` | `mock` returns a few sample suggestions. Blank otherwise | n/a |
 | `PORT` | Backend port (default `3001`) | n/a |
 | `DATABASE_URL` | PostgreSQL connection, for example `postgresql://worksafebc_app:<password>@localhost:5432/worksafebc`. See [Database Setup](#database-setup) | n/a |
+| `SITE_PASSWORD` | Hosted demo only. One shared password for the whole site (the browser's login box; any username). Blank means no password | n/a |
+| `GOOGLE_MAPS_BROWSER_KEY` | Hosted demo only. The browser Maps key, handed to the page by `GET /api/config`. Locally, use `VITE_GOOGLE_MAPS_API_KEY` in `frontend/.env` instead | Maps JavaScript API |
 
 Behaviour without keys:
 
@@ -188,7 +191,7 @@ Behaviour without keys:
 | Variable | Purpose |
 | --- | --- |
 | `VITE_GOOGLE_MAPS_API_KEY` | Browser key for the route map. Enable **Maps JavaScript API**, restrict the key by HTTP referrer (for example `http://localhost:5173/*` and the production origin) and to Maps JavaScript API only. Don't reuse the backend keys. Without it, the map is replaced by a short note and everything else works. |
-| `VITE_API_URL` | Optional. Backend address (default `http://localhost:3001`) |
+| `VITE_API_URL` | Optional. Backend address. Defaults to `http://localhost:3001` in development, and to the page's own address in a production build (the backend serves the page) |
 
 ### Security Notes
 
@@ -273,7 +276,7 @@ Day to day:
 
 ### After `schema.sql` changes
 
-`schema.sql` only runs on an empty database, so pulling a version with changed tables doesn't update a database you already have. The simplest fix deletes your saved claims and starts again:
+The backend runs `schema.sql` every time it starts, but the file only creates tables and offices that are missing. A **new table** therefore appears on its own after a restart, but a **changed table** (a new, renamed, or removed column) is not updated. The simplest fix deletes your saved claims and starts again:
 
 * **Docker:** `docker rm -f worksafebc-db`, then the `docker run` command from Option A.
 * **Installed PostgreSQL:** connect with `psql -U worksafebc_app -d worksafebc -h localhost`, run `DROP TABLE claim_stops, claims, offices;`, then run `schema.sql` again as in Option B, step 3.
@@ -288,7 +291,7 @@ To keep your saved claims, apply the change by hand instead (for example `ALTER 
 | Backend console: `DATABASE_URL is not configured` | The line is missing from `backend/.env`, or the backend wasn't restarted after adding it. |
 | `ECONNREFUSED` | Nothing is listening on port 5432: the database isn't running, or it uses a different port. |
 | `password authentication failed for user "worksafebc_app"` | The password in `DATABASE_URL` doesn't match the one used to create the user. |
-| `relation "claims" does not exist` | The tables were never created. Run `schema.sql` (Option B, step 3), or recreate the Docker container. |
+| `relation "claims" does not exist` | The tables were never created. The backend creates them at startup, so check the backend console for `Database schema not applied` and the reason. You can also run `schema.sql` by hand (Option B, step 3). |
 | `column ... does not exist` | Your database is older than `schema.sql`. See [After `schema.sql` changes](#after-schemasql-changes). |
 | `port is already allocated` when running `docker run` | Another PostgreSQL is already using port 5432. Stop it, or change `-p 5432:5432` to `-p 5433:5432` and use `localhost:5433` in `DATABASE_URL`. |
 
@@ -323,6 +326,127 @@ The backend console shows whether routes and places are using `google` or `mock`
 * `Could not find package.json`: you are in the wrong folder.
 * The page looks unstyled: the WorkSafeBC stylesheet loads from the internet, so check your connection.
 * Port already in use: Vite offers the next free port. Use the address it prints.
+
+## Deploying to Cloud Run
+
+The hosted demo runs on **Google Cloud Run**, with the database on **Neon** (free PostgreSQL). It's one container: the backend serves both the API and the built React app at one address, behind a shared password. With no visitors it scales to zero, so it costs close to nothing while idle. The first visit after a quiet spell takes a few seconds to wake up.
+
+| File | What it does |
+| --- | --- |
+| `Dockerfile` | Builds the frontend and backend into one image |
+| `.dockerignore`, `.gcloudignore` | Keep `.env` files, `node_modules`, and build output out of the upload and the image |
+| `deploy.ps1` | Builds and deploys from your copy of the `dev` branch |
+
+Settings and keys live in Google **Secret Manager**, never in files. The backend creates the database tables on its first start (see [After `schema.sql` changes](#after-schemasql-changes)).
+
+### One-time setup
+
+Do this once per project. Everyone else on the team only needs step 2 (gcloud access) to deploy.
+
+**1. Neon database**
+
+1. Sign up at neon.com (no credit card needed for the free plan) and create a project. Choose the **AWS US West 2 (Oregon)** region. Cloud Run's `us-west1` is also in Oregon, despite the different number. Neon bills you directly, and only if you upgrade; there is no AWS account or bill.
+2. Click **Connect**, choose the **pooled** connection, and copy the connection string. It looks like `postgresql://<user>:<password>@<host>-pooler.<region>.aws.neon.tech/<db>?sslmode=require&channel_binding=require`.
+3. Remove `&channel_binding=require` from the end and keep `?sslmode=require`. This is the `DATABASE_URL` secret in step 5.
+
+**2. Google Cloud project and gcloud**
+
+1. In the Google Cloud console, create a project (for example `mileage-validator-demo`) and link it to the billing account with the credits.
+2. Install the Google Cloud CLI for Windows from cloud.google.com/sdk, then open a new PowerShell window:
+
+   ```powershell
+   gcloud auth login
+   gcloud config set project <project-id>
+   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
+   ```
+
+3. **Billing → Budgets & alerts:** create a budget (for example $25) with email alerts.
+
+**3. Google API keys for the demo**
+
+Create new keys for the demo; don't reuse your development keys. In **APIs & Services → Library**, enable Routes API, Address Validation API, Places API (New), and Maps JavaScript API. Then in **APIs & Services → Credentials**, create four API keys and restrict each to one API:
+
+| Secret name | Restrict to API | Application restriction |
+| --- | --- | --- |
+| `GOOGLE_MAPS_API_KEY` | Routes API | None (server key) |
+| `GOOGLE_ADDRESS_VALIDATION_API_KEY` | Address Validation API | None (server key) |
+| `GOOGLE_PLACES_API_KEY` | Places API (New) | None (server key) |
+| `GOOGLE_MAPS_BROWSER_KEY` | Maps JavaScript API | Websites: added after the first deploy (step 3 of [First deploy](#first-deploy)) |
+
+In **APIs & Services → Enabled APIs → (each API) → Quotas**, set a daily request cap so a mistake can't run up a bill.
+
+**4. Pick a site password**
+
+Choose a password to give the sponsors. It's the `SITE_PASSWORD` secret.
+
+**5. Secrets**
+
+In **Security → Secret Manager**, create one secret per row below, with the value pasted exactly (no spaces or line breaks before or after it):
+
+| Secret name | Value |
+| --- | --- |
+| `DATABASE_URL` | The Neon connection string from step 1 |
+| `SITE_PASSWORD` | The password from step 4 |
+| `GOOGLE_MAPS_API_KEY` | Routes key |
+| `GOOGLE_ADDRESS_VALIDATION_API_KEY` | Address Validation key |
+| `GOOGLE_PLACES_API_KEY` | Places key |
+| `GOOGLE_MAPS_BROWSER_KEY` | Maps JavaScript API key |
+
+**6. Let Cloud Run read the secrets and build**
+
+Cloud Run runs as the project's default compute service account. Give it access (PowerShell):
+
+```powershell
+$project = gcloud config get-value project
+$number = gcloud projects describe $project --format "value(projectNumber)"
+$sa = "serviceAccount:$number-compute@developer.gserviceaccount.com"
+gcloud projects add-iam-policy-binding $project --member $sa --role roles/secretmanager.secretAccessor
+gcloud projects add-iam-policy-binding $project --member $sa --role roles/run.builder
+```
+
+### First deploy
+
+1. From the project folder, on an up-to-date `dev` with nothing uncommitted:
+
+   ```powershell
+   .\deploy.ps1
+   ```
+
+   The first run asks to create an Artifact Registry repository (answered yes automatically) and takes 5 to 10 minutes. It ends by printing the site address, `https://mileage-validator-<...>.us-west1.run.app`.
+2. Open the address. The browser asks for a username and password: type anything as the username and the site password.
+3. Lock the browser key to the site. In **Credentials**, edit `GOOGLE_MAPS_BROWSER_KEY`, choose **Websites**, and add `https://mileage-validator-<...>.us-west1.run.app/*` (your address). Keep `http://localhost:5173/*` only if you also use this key locally.
+4. Submit a test claim, then check it on **Review claims**, with its map.
+5. Send the sponsors the address and the password.
+
+### Updating the demo
+
+```powershell
+git checkout dev
+git pull
+.\deploy.ps1
+```
+
+* The script deploys the files on your computer, so it stops if you're not on `dev`, have uncommitted changes, or are behind GitHub. `-Force` skips those checks; `-Branch main` deploys from another branch.
+* Each deploy builds a new version (a "revision"). Traffic switches over once it starts, with no downtime, and saved claims stay in Neon.
+* **Changed tables:** saved claims can't be thrown away once sponsors use the site, so a changed column needs an `ALTER TABLE` run on Neon (Neon console → **SQL Editor**) before deploying the code that needs it. New tables are created automatically.
+* **Changed secret:** add a new version of the secret in Secret Manager, then run `.\deploy.ps1` again so new instances pick it up.
+
+### Rolling back, logs, and costs
+
+* **Roll back:** Cloud Run console → `mileage-validator` → **Revisions** → **Manage traffic**, and send 100% to an earlier revision. It takes seconds. Each revision is labelled with its git commit. Rolling back doesn't undo database changes.
+* **Logs:** Cloud Run console → `mileage-validator` → **Logs** shows the backend console, including `Database schema not applied` and Google API errors.
+* **Costs:** Cloud Run with `--min-instances 0` and `--max-instances 2` costs close to nothing for a demo, and Neon's free plan doesn't charge. The Google API calls are the real cost, kept in check by the site password, the quota caps, and the budget alert.
+
+### Deploy troubleshooting
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| `.\deploy.ps1 cannot be loaded because running scripts is disabled` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or `powershell -ExecutionPolicy Bypass -File .\deploy.ps1` |
+| `Permission denied on secret` or `Secret ... not found` | A secret name is misspelled, or step 6 was skipped. Names must match the table in step 5 exactly |
+| Build fails with a permissions error mentioning Cloud Build or storage | The `roles/run.builder` grant in step 6 is missing |
+| Site loads but submitting fails; logs show `Database schema not applied` or a connection error | `DATABASE_URL` is wrong. Copy the pooled string again, keep `?sslmode=require`, remove `&channel_binding=require` |
+| "Google rejected the Maps key" on the map | The site address isn't in the browser key's website list (with `/*` at the end), or Maps JavaScript API isn't enabled |
+| Addresses fail with "key not set" | One of the server key secrets is missing or empty |
 
 ## API Integration and Workflow
 
@@ -365,7 +489,10 @@ The frontend sends both the raw form values (`location`, `assignedOffice`) for c
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/health` | Health check (`{ "status": "ok" }`) |
+| `GET /api/health` | Health check (`{ "status": "ok" }`). Never asks for the site password |
+| `GET /api/config` | Settings the page needs at runtime: `{ "mapsKey" }` (the browser Maps key, or `null`) |
+| `GET /api/claims`, `GET /api/claims/:id` | Saved claims for the **Review claims** page |
+| `POST /api/claims` | Runs the checks again and saves the claim |
 | `POST /api/places/autocomplete` | Address suggestions |
 | `POST /api/places/select` | Ends a Places billing session when a suggestion is picked |
 | `POST /api/addresses/validate` | Google address check: `ACCEPT`, `CONFIRM`, or `FIX` |
@@ -460,7 +587,7 @@ Visual checks of the map (rendering, markers, zoom and pan, mobile layout) need 
 * **Missing home address blocks every leg:** the rules engine needs the home-to-assigned-office distance before calculating any leg, so without a home address even full-mileage legs return "Could not get a distance."
 * **Not yet included:** round-trip calculation, and flags for BC statutory holidays, ferry distance, tolls, and address partial matches.
 * **Map:** the map shows only each leg's default route, not the alternatives, and uses Google's legacy `Marker`.
-* **No authentication:** anyone who can open the app can use the **Review claims** page and see every saved claim, including names and route addresses. Use only synthetic or sample data.
+* **No user accounts:** anyone who can open the app can use the **Review claims** page and see every saved claim, including names and route addresses. The hosted demo has one shared password (`SITE_PASSWORD`), which keeps out strangers but doesn't tell employees and Accounting apart. Use only synthetic or sample data.
 
 ## Open Questions for the Sponsor
 

@@ -1,0 +1,6 @@
+# Files gcloud does NOT upload when deploying (same idea as .gitignore).
+# .env files must never leave your machine.
+.git
+.gitignore
+#!include:.gitignore
+#!include:.dockerignore

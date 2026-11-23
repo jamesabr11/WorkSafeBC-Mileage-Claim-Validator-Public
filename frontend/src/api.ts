@@ -4,7 +4,29 @@
 import { officeById } from "./offices";
 import { resolveLocation, type ClaimFormValues } from "./validateClaim";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+// Local development: the backend runs separately on port 3001.
+// Built app (the hosted demo): the backend serves this page, so calls go to the
+// same address the page came from.
+const API_URL =
+  import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:3001" : "");
+
+// The browser Maps key. Locally it comes from VITE_GOOGLE_MAPS_API_KEY in
+// frontend/.env; the hosted demo has none there and asks the backend
+// (GET /api/config). Fetched once and shared. Null when there's no key.
+let mapsKey: Promise<string | null> | null = null;
+
+export function getMapsKey(): Promise<string | null> {
+  const built = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
+  if (built) return Promise.resolve(built);
+  mapsKey ??= fetch(`${API_URL}/api/config`)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data: { mapsKey?: string | null } | null) => data?.mapsKey || null)
+    .catch(() => {
+      mapsKey = null; // try again next time
+      return null;
+    });
+  return mapsKey;
+}
 
 // The raw form values (for /api/claims/validate) plus the resolved addresses
 // (for /api/validate and /api/routes). Each endpoint ignores what it doesn't use.
