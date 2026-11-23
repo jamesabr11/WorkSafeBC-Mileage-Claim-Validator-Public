@@ -3,9 +3,12 @@ import {
   getAllClaims,
   getClaimById,
   getClaimHistory,
+  applySchema,
 } from "./db";
 import path from "path"; // [google-routes] added
+import fs from "fs";
 import express from "express";
+import { sitePassword } from "./sitePassword";
 import cors from "cors";
 import { runClaim } from "./engine/runClaim";
 import { getTripRoutes, type TripPoint } from "./engine/tripRoutes"; // [google-routes] added
@@ -31,12 +34,24 @@ try {
 }
 
 const app = express();
+
+// Health check (before the password gate, so it can be checked without logging in)
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok" });
+});
+
+// Asks for a password before anything else when SITE_PASSWORD is set (the hosted
+// demo). Locally it's usually unset, so nothing changes.
+app.use(sitePassword(process.env.SITE_PASSWORD));
+
 app.use(cors()); // lets the React dev server (port 5173) call this
 app.use(express.json());
 
-// Health check
-app.get("/api/health", (req, res) => {
-  res.json({ status: "ok" });
+// Settings the browser needs at runtime. The Maps key is a browser key (restricted
+// by referrer in Google Cloud), so it's fine to hand out; the hosted demo sets it
+// here instead of baking it into the frontend build.
+app.get("/api/config", (req, res) => {
+  res.json({ mapsKey: process.env.GOOGLE_MAPS_BROWSER_KEY?.trim() || null });
 });
 
 // Claim validation (Zod-based schema validation)
@@ -417,10 +432,31 @@ app.post("/api/claims", async (req, res) => {
     });
   }
 });
+
+// Unknown API paths answer with JSON, not the web page below
+app.use("/api", (req, res) => {
+  res.status(404).json({ error: "Not found." });
+});
+
+// Serve the built React app (frontend/dist) when it exists, so one server and
+// one address handle both the pages and the API. That's how the hosted demo
+// runs. Locally the Vite dev server (port 5173) serves the pages instead.
+const FRONTEND_DIST = path.join(__dirname, "..", "..", "frontend", "dist");
+if (fs.existsSync(path.join(FRONTEND_DIST, "index.html"))) {
+  app.use(express.static(FRONTEND_DIST));
+}
+
 const PORT = Number(process.env.PORT ?? 3001);
-app.listen(PORT, () =>
-  // [google-routes] was: console.log(`Backend running on http://localhost:${PORT}`),
-  console.log(
-    `Backend running on http://localhost:${PORT} (routes: ${routesMode()}, places: ${placesMode()})`,
-  ),
-);
+
+// Create any missing tables first (safe to repeat; see applySchema in db.ts).
+// If the database can't be reached, start anyway: the claim pages report the error.
+applySchema()
+  .catch((err: Error) => console.error(`Database schema not applied: ${err.message}`))
+  .finally(() =>
+    app.listen(PORT, () =>
+      // [google-routes] was: console.log(`Backend running on http://localhost:${PORT}`),
+      console.log(
+        `Backend running on http://localhost:${PORT} (routes: ${routesMode()}, places: ${placesMode()})`,
+      ),
+    ),
+  );

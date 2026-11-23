@@ -1,11 +1,15 @@
+import fs from "fs";
 import path from "path";
 import { Pool } from "pg";
 
-// Load backend/.env before creating the database connection pool
+// Load backend/.env before creating the database connection pool.
+// The hosted demo has no .env file: Cloud Run supplies the settings instead.
 try {
   process.loadEnvFile(path.join(__dirname, "..", ".env"));
 } catch {
-  console.warn("Database environment file could not be loaded.");
+  if (process.env.NODE_ENV !== "production") {
+    console.warn("Database environment file could not be loaded.");
+  }
 }
 
 // Confirm that the database connection is configured
@@ -17,6 +21,27 @@ if (!process.env.DATABASE_URL) {
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
+
+// Runs database/schema.sql at startup, so a new database (like the hosted demo's)
+// gets its tables and offices without anyone running psql. The file only creates
+// what's missing (IF NOT EXISTS, ON CONFLICT DO NOTHING), so re-running it never
+// touches saved claims. It does NOT change existing tables: a changed column
+// needs its own ALTER TABLE step.
+// The advisory lock stops two servers starting at once from both creating tables.
+const SCHEMA_LOCK_ID = 727001;
+
+export async function applySchema() {
+  if (!process.env.DATABASE_URL) return;
+  const sql = fs.readFileSync(path.join(__dirname, "..", "database", "schema.sql"), "utf8");
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock($1)", [SCHEMA_LOCK_ID]);
+    await client.query(sql);
+  } finally {
+    await client.query("SELECT pg_advisory_unlock($1)", [SCHEMA_LOCK_ID]).catch(() => {});
+    client.release();
+  }
+}
 
 // 1. Fetch all offices for the dropdown
 export async function getAllOffices() {
