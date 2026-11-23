@@ -40,7 +40,7 @@ app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Asks for a password before anything else when SITE_PASSWORD is set (the hosted
+// Shows a login page before anything else when SITE_PASSWORD is set (the hosted
 // demo). Locally it's usually unset, so nothing changes.
 app.use(sitePassword(process.env.SITE_PASSWORD));
 
