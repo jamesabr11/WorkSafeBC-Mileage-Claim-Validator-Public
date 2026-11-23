@@ -9,7 +9,7 @@
 param(
   [string]$Service = "mileage-validator",
   [string]$Region = "us-west1",
-  [string]$Branch = "feature/cloud-run-deploy",
+  [string]$Branch = "dev",
   [switch]$Force # skip the branch / uncommitted-changes check
 )
 
