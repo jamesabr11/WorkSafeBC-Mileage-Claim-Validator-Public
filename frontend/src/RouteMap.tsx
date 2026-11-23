@@ -1,14 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TripRoutes } from "./api";
 import { loadMaps, onMapsAuthFailure } from "./mapsLoader";
-import { planMap } from "./routeMapPlan";
+import { planMap, type MapPlan } from "./routeMapPlan";
 
 const KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 const VANCOUVER = { lat: 49.2827, lng: -123.1207 }; // fallback view until fitBounds runs
 
-export default function RouteMap({ routes }: { routes: TripRoutes }) {
+// Draws either fresh routes from /api/routes (claim form) or a ready-made plan
+// built from a saved claim (Review claims page, see planSavedRoute).
+export default function RouteMap({
+  routes,
+  savedPlan,
+}: {
+  routes?: TripRoutes;
+  savedPlan?: MapPlan | null;
+}) {
   const el = useRef<HTMLDivElement>(null);
-  const plan = useMemo(() => planMap(routes), [routes]);
+  const plan = useMemo(
+    () => (savedPlan !== undefined ? savedPlan : routes ? planMap(routes) : null),
+    [routes, savedPlan],
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

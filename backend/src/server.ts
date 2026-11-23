@@ -1,9 +1,15 @@
+import {
+  savePassingClaim,
+  getAllClaims,
+  getClaimById,
+  getClaimHistory,
+} from "./db";
 import path from "path"; // [google-routes] added
 import express from "express";
 import cors from "cors";
 import { runClaim } from "./engine/runClaim";
 import { getTripRoutes, type TripPoint } from "./engine/tripRoutes"; // [google-routes] added
-import { routesMode } from "./engine/googleRoutes"; // [google-routes] added
+import { getRouteOptions, routesMode } from "./engine/googleRoutes"; // [google-routes] added; getRouteOptions for saved route lines
 import { validateAddresses } from "./engine/googleAddressValidation"; // [address-validation] added
 import {
   addressValidationSchema,
@@ -130,15 +136,16 @@ app.post("/api/validate", async (req, res) => {
     route: b.route,
     homeAddress: String(b.homeAddress ?? ""),
     assignedOfficeAddress: String(b.assignedOfficeAddress ?? ""),
-    claimedDistance: String(b.claimedDistance ?? ""),
     date: b.date === undefined ? undefined : String(b.date),
     odometer: b.odometer === undefined ? undefined : String(b.odometer),
   });
 
-  // Anomaly flags. Needs the employee's name and the date; skipped if either is missing.
-  const claimedKm = Number(b.claimedDistance);
+  // Anomaly flags, using the odometer distance as the claim. Needs the employee's
+  // name, the date and a distance; skipped if any is missing.
+  const claimedKm = Number(b.odometer);
+  const hasDistance = String(b.odometer ?? "").trim() !== "" && Number.isFinite(claimedKm);
   const flags =
-    b.name && b.date && Number.isFinite(claimedKm)
+    b.name && b.date && hasDistance
       ? checkAnomalies(
           {
             employee: String(b.name),
@@ -148,7 +155,7 @@ app.post("/api/validate", async (req, res) => {
               address: String(p?.address ?? ""),
             })),
           },
-          SAMPLE_HISTORY,
+          await getClaimHistory(String(b.name)),
         )
       : [];
 
@@ -188,6 +195,228 @@ app.post("/api/routes", async (req, res) => {
   );
 });
 
+
+// DATABASE: Retrieve all claims for Accounting
+
+
+app.get("/api/claims", async (req, res) => {
+  try {
+    const claims = await getAllClaims();
+
+    res.json({
+      count: claims.length,
+      claims,
+    });
+  } catch (error) {
+    console.error("Error retrieving claims:", error);
+
+    res.status(500).json({
+      error: "Unable to retrieve mileage claims.",
+    });
+  }
+});
+
+
+// DATABASE: Retrieve an individual claim report
+
+app.get("/api/claims/:id", async (req, res) => {
+  try {
+    const claimId = Number(req.params.id);
+
+    if (!Number.isSafeInteger(claimId) || claimId <= 0) {
+      res.status(400).json({
+        error: "Invalid claim ID.",
+      });
+      return;
+    }
+
+    const claim = await getClaimById(claimId);
+
+    if (!claim) {
+      res.status(404).json({
+        error: "Claim not found.",
+      });
+      return;
+    }
+
+    res.json(claim);
+  } catch (error) {
+    console.error("Error retrieving claim:", error);
+
+    res.status(500).json({
+      error: "Unable to retrieve claim details.",
+    });
+  }
+});
+
+// DATABASE: Save a mileage claim to PostgreSQL
+
+app.post("/api/claims", async (req, res) => {
+  try {
+        const b = req.body;
+
+    // Validate required claim information
+    if (
+      !b ||
+      typeof b.name !== "string" ||
+      !b.name.trim() ||
+      typeof b.date !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(b.date) ||
+      typeof b.purpose !== "string" ||
+      !b.purpose.trim() ||
+      !Array.isArray(b.route) ||
+      b.route.length < 2 ||
+      b.route.length > MAX_ROUTE_POINTS ||
+      typeof b.assignedOffice !== "string" ||
+      !b.assignedOffice.trim() ||
+      typeof b.homeAddress !== "string" ||
+      typeof b.assignedOfficeAddress !== "string"
+    ) {
+      res.status(400).json({
+        error: "Missing or invalid claim information.",
+      });
+      return;
+    }
+
+    // Valid location types
+    const validTypes = new Set([
+      "home",
+      "assigned-office",
+      "non-assigned-office",
+      "non-worksafebc",
+      "terminal",
+    ]);
+
+    // Validate route stops (trip date only: no departure times)
+    const validRoute = b.route.every(
+      (stop: { type?: unknown; address?: unknown }) =>
+        Boolean(stop) &&
+        typeof stop === "object" &&
+        typeof stop.type === "string" &&
+        validTypes.has(stop.type) &&
+        typeof stop.address === "string" &&
+        stop.address.trim().length > 0
+    );
+
+    // The odometer distance is the claim; there is no separate claimed distance
+    const odometer = Number(b.odometer);
+
+    if (
+      !validRoute ||
+      b.odometer === undefined ||
+      b.odometer === null ||
+      String(b.odometer).trim() === "" ||
+      !Number.isFinite(odometer) ||
+      odometer < 0
+    ) {
+      res.status(400).json({
+        error: "Invalid route or mileage information.",
+      });
+      return;
+    }
+
+    // Run the team's existing mileage calculation engine
+    const report = await runClaim({
+      route: b.route,
+      homeAddress: b.homeAddress,
+      assignedOfficeAddress: b.assignedOfficeAddress,
+      date: b.date,
+      odometer: String(odometer),
+    });
+
+    // Retrieve this employee's previous claims from PostgreSQL
+    const claimHistory = await getClaimHistory(b.name);
+
+     // Check the new claim against actual saved claims
+    const anomalyFlags = checkAnomalies(
+     {
+       employee: b.name,
+       date: b.date,
+       claimedKm: odometer,
+       route: b.route.map((stop: { address: string }) => ({
+       address: stop.address,
+    })),
+  },
+  claimHistory
+);
+
+    const flags = [
+      ...anomalyFlags,
+      ...manualAddressFlags(b),
+    ];
+
+    // Do not approve claims with incomplete route calculations
+    if (
+      report.totalDrivenKm === null ||
+      report.totalReimbursableKm === null
+    ) {
+      res.status(422).json({
+        error: "Mileage calculations are incomplete.",
+        report,
+        flags,
+      });
+      return;
+    }
+
+    // Route line for each leg, so the Review claims page can draw the map.
+    // Same lookup the mileage calculation just made (Google's default route,
+    // which the claim is paid on), so it comes from the route cache.
+    // Null in mock mode or if a lookup fails; the claim still saves without a map.
+    const legPolylines: (string | null)[] = await Promise.all(
+      b.route.slice(0, -1).map(async (stop: { address: string }, i: number) => {
+        try {
+          const lookup = await getRouteOptions(stop.address, b.route[i + 1].address, {
+            date: b.date,
+          });
+          return lookup.options[0]?.encodedPolyline ?? null;
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    // Insert claim and stops into PostgreSQL
+    const savedClaim = await savePassingClaim({
+      name: b.name,
+      assignedOffice: b.assignedOffice,
+      date: b.date,
+      purpose: b.purpose,
+      odometer,
+      route: b.route.map(
+        (stop: {
+          type: string;
+          address: string;
+          placeId?: string;
+          manualEntry?: boolean;
+          manualNote?: string;
+        }) => ({
+          type: stop.type,
+          address: stop.address,
+          placeId: stop.placeId,
+          manualEntry: stop.manualEntry === true,
+          manualNote: stop.manualNote,
+        })
+      ),
+      report: {
+        ...report,
+        flags,
+      },
+      legPolylines,
+      routesSource: routesMode(),
+    });
+
+    res.status(201).json({
+      message: "Mileage claim saved successfully.",
+      claim: savedClaim,
+    });
+  } catch (error) {
+    console.error("Error saving mileage claim:", error);
+
+    res.status(500).json({
+      error: "Unable to save mileage claim.",
+    });
+  }
+});
 const PORT = Number(process.env.PORT ?? 3001);
 app.listen(PORT, () =>
   // [google-routes] was: console.log(`Backend running on http://localhost:${PORT}`),

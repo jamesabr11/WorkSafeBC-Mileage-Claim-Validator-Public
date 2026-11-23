@@ -18,7 +18,6 @@ export interface ClaimRequest {
   assignedOfficeAddress: string;
   date: string; // "YYYY-MM-DD"
   purpose: string;
-  claimedDistance: string;
   odometer: string;
   route: {
     type: string;
@@ -41,7 +40,6 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
     assignedOfficeAddress: officeById(values.assignedOffice)?.address ?? "",
     date: values.date,
     purpose: values.purpose,
-    claimedDistance: values.claimedDistance,
     odometer: values.odometer,
     route: values.route.map((point) => ({
       type: point.type,
@@ -211,3 +209,82 @@ export const checkAddresses = (addresses: string[]) =>
 export const checkClaim = (body: ClaimRequest) => post<ClaimCheck>("/api/claims/validate", body);
 export const runRules = (body: ClaimRequest) => post<ClaimReport>("/api/validate", body);
 export const getRoutes = (body: ClaimRequest) => post<TripRoutes>("/api/routes", body);
+
+// POST /api/claims: Save a validated mileage claim to PostgreSQL
+
+export interface SavedClaim {
+  claim_id: number;
+  status: "Approved" | "Flagged";
+  reimbursement_amount: string;
+  created_at: string;
+}
+
+export interface SaveClaimResponse {
+  message: string;
+  claim: SavedClaim;
+}
+
+export const submitClaim = (body: ClaimRequest) =>
+  post<SaveClaimResponse>("/api/claims", body);
+// GET /api/claims and /api/claims/:id: saved claims for Accounting to review.
+// PostgreSQL NUMERIC columns arrive as strings, so the km and $ fields are strings.
+
+export interface StoredFlag {
+  type?: string;
+  message: string;
+}
+
+export interface ClaimSummary {
+  claim_id: number;
+  employee_name: string | null;
+  travel_date: string; // "YYYY-MM-DD"
+  business_purpose: string;
+  odometer_distance_km: string; // distance driven as entered; this is the claim
+  total_driven_km: string | null;
+  reimbursable_distance_km: string | null;
+  reimbursement_rate: string;
+  reimbursement_amount: string | null;
+  distance_check_status: string;
+  distance_check_message: string | null;
+  flags: StoredFlag[];
+  status: "Approved" | "Flagged";
+  created_at: string;
+}
+
+export interface ClaimStop {
+  stop_id: number;
+  stop_order: number;
+  location_type: string;
+  location: string;
+  manual_entry: boolean;
+  manual_note: string | null;
+  leg_distance_km: string | null;
+  leg_reimbursable_km: string | null;
+  leg_reason: string | null;
+  leg_polyline: string | null; // encoded route line to the next stop; null for the last stop
+}
+
+export interface ClaimDetail extends ClaimSummary {
+  office_id: string | null;
+  office_name: string | null;
+  routes_source: string;
+  stops: ClaimStop[];
+}
+
+async function get<T>(path: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`);
+  } catch {
+    throw new Error("Couldn't reach the server. Check that the backend is running.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.error ?? `The server returned an error (${res.status}).`);
+  }
+  return data as T;
+}
+
+export const listClaims = () =>
+  get<{ count: number; claims: ClaimSummary[] }>("/api/claims");
+export const fetchClaim = (id: number) => get<ClaimDetail>(`/api/claims/${id}`);

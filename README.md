@@ -12,11 +12,12 @@ A standalone proof-of-concept web application that checks WorkSafeBC mileage cla
 6. [Project Structure](#project-structure)
 7. [Prerequisites and Installation](#prerequisites-and-installation)
 8. [Environment Configuration](#environment-configuration)
-9. [Running the Application](#running-the-application)
-10. [API Integration and Workflow](#api-integration-and-workflow)
-11. [Testing](#testing)
-12. [Known Limitations](#known-limitations)
-13. [Open Questions for the Sponsor](#open-questions-for-the-sponsor)
+9. [Database Setup](#database-setup)
+10. [Running the Application](#running-the-application)
+11. [API Integration and Workflow](#api-integration-and-workflow)
+12. [Testing](#testing)
+13. [Known Limitations](#known-limitations)
+14. [Open Questions for the Sponsor](#open-questions-for-the-sponsor)
 
 ## Project Overview
 
@@ -27,7 +28,7 @@ This tool checks a claim **before** it is submitted, so employees can fix common
 **Objectives**
 
 * Validate required mileage claim information.
-* Compare the claimed distance with a calculated driving distance.
+* Compare the distance driven (odometer) with a calculated driving distance.
 * Apply selected travel policy rules (see [Travel Policy Rules](#travel-policy-rules)).
 * Flag unusual or potentially anomalous entries, without ever rejecting a claim automatically.
 * Give clear, actionable feedback so employees can correct problems themselves.
@@ -84,6 +85,7 @@ Location-type combinations not listed are flagged for Accounting review rather t
 | --- | --- |
 | **Frontend** | React 19, TypeScript, Vite, React Hook Form |
 | **Backend** | Node.js, Express 5, TypeScript, Zod, `tsx` (dev server and test runner) |
+| **Database** | PostgreSQL (via the `pg` package), for submitted claims and claim history |
 | **Google APIs** | Places API (New), Address Validation API, Routes API, Maps JavaScript API |
 | **Testing and tooling** | Node's built-in test runner (via `tsx`) and Vitest on the backend, Vitest on the frontend, ESLint |
 
@@ -121,8 +123,11 @@ Each Google service has its own API key. Backend keys stay on the server; only t
 ```text
 work-safebc-mileage-validator/
 ├── backend/
+│   ├── database/
+│   │   └── schema.sql       PostgreSQL tables and office list
 │   ├── src/
 │   │   ├── server.ts        Express app and endpoints
+│   │   ├── db.ts            PostgreSQL connection and claim queries
 │   │   ├── validation/      Claim schemas and validation
 │   │   └── engine/          Rules engine and Google API clients
 │   ├── tests/               Backend tests
@@ -139,6 +144,7 @@ work-safebc-mileage-validator/
 
 * [Node.js](https://nodejs.org) 22 LTS (or 20.19 or newer). Check with `node -v`.
 * Git
+* PostgreSQL, either through [Docker Desktop](https://www.docker.com/products/docker-desktop/) (easiest) or a normal [PostgreSQL install](https://www.postgresql.org/download/). See [Database Setup](#database-setup).
 * Google Cloud API keys for the features you want (see [Environment Configuration](#environment-configuration)). Without them the app still runs, with the limits described there.
 
 ```bash
@@ -168,6 +174,7 @@ Each Google API has its own key, restricted in Google Cloud to that API only. No
 | `ADDRESS_VALIDATION_MODE` | `mock` skips address checks for local work. Blank otherwise | n/a |
 | `PLACES_MODE` | `mock` returns a few sample suggestions. Blank otherwise | n/a |
 | `PORT` | Backend port (default `3001`) | n/a |
+| `DATABASE_URL` | PostgreSQL connection, for example `postgresql://worksafebc_app:<password>@localhost:5432/worksafebc`. See [Database Setup](#database-setup) | n/a |
 
 Behaviour without keys:
 
@@ -189,9 +196,105 @@ Behaviour without keys:
 * Backend keys are read only by the server and are never sent to the browser.
 * Restart the backend after editing `backend/.env`, and restart the Vite dev server after editing `frontend/.env`.
 
+## Database Setup
+
+Submitted claims are stored in PostgreSQL. The database is needed to submit claims, for the **Review claims** page, and for the duplicate and high-mileage checks, which compare a claim with the employee's earlier claims. `backend/database/schema.sql` creates the tables (`offices`, `claims`, `claim_stops`) and adds the WorkSafeBC office list.
+
+The steps below create a database named `worksafebc` and a user named `worksafebc_app`. Pick your own password and use it everywhere `<password>` appears. These are local development settings; use only synthetic or sample data.
+
+### Option A: Docker (recommended)
+
+1. Install and open [Docker Desktop](https://www.docker.com/products/docker-desktop/). Wait until it shows that Docker is running.
+2. From the project folder, create and start the database. It runs `schema.sql` automatically the first time it starts.
+
+   **Windows (PowerShell)**
+
+   ```powershell
+   docker run -d --name worksafebc-db -p 5432:5432 `
+     -e POSTGRES_USER=worksafebc_app -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=worksafebc `
+     -v "${PWD}\backend\database\schema.sql:/docker-entrypoint-initdb.d/schema.sql" `
+     postgres:17
+   ```
+
+   **macOS or Linux**
+
+   ```bash
+   docker run -d --name worksafebc-db -p 5432:5432 \
+     -e POSTGRES_USER=worksafebc_app -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=worksafebc \
+     -v "$(pwd)/backend/database/schema.sql:/docker-entrypoint-initdb.d/schema.sql" \
+     postgres:17
+   ```
+
+   In Git Bash on Windows, put `MSYS_NO_PATHCONV=1 ` in front of the macOS/Linux command, or use PowerShell.
+
+3. Add the connection to `backend/.env`:
+
+   ```
+   DATABASE_URL=postgresql://worksafebc_app:<password>@localhost:5432/worksafebc
+   ```
+
+Day to day:
+
+| Command | What it does |
+| --- | --- |
+| `docker start worksafebc-db` | Starts the database (for example after restarting your computer). Saved claims are kept. |
+| `docker stop worksafebc-db` | Stops it. Saved claims are kept. |
+| `docker rm -f worksafebc-db` | Deletes the database **and every saved claim**. Run the `docker run` command again to start fresh. |
+
+### Option B: PostgreSQL installed on your computer
+
+1. Install PostgreSQL from [postgresql.org/download](https://www.postgresql.org/download/). Keep the default port, `5432`, and note the password you choose for the `postgres` superuser.
+2. Open **SQL Shell (psql)** (Windows) or a terminal running `psql -U postgres` (macOS/Linux), log in as `postgres`, and run:
+
+   ```sql
+   CREATE USER worksafebc_app WITH PASSWORD '<password>';
+   CREATE DATABASE worksafebc OWNER worksafebc_app;
+   ```
+
+3. From the project folder, create the tables:
+
+   ```bash
+   psql -U worksafebc_app -d worksafebc -h localhost -f backend/database/schema.sql
+   ```
+
+   On Windows, `psql` is usually not on the PATH. Use its full path, with your version number in place of `17`:
+
+   ```powershell
+   & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U worksafebc_app -d worksafebc -h localhost -f backend\database\schema.sql
+   ```
+
+4. Add the same `DATABASE_URL` line to `backend/.env` as in Option A.
+
+### Check that it works
+
+1. Restart the backend (`npm run dev` in `backend`). It reads `DATABASE_URL` only at startup.
+2. Open `http://localhost:3001/api/claims` in a browser. A working database returns `{"count":0,"claims":[]}` (or your saved claims).
+3. Submit a claim in the app, then open the **Review claims** tab. The claim should be listed.
+
+### After `schema.sql` changes
+
+`schema.sql` only runs on an empty database, so pulling a version with changed tables doesn't update a database you already have. The simplest fix deletes your saved claims and starts again:
+
+* **Docker:** `docker rm -f worksafebc-db`, then the `docker run` command from Option A.
+* **Installed PostgreSQL:** connect with `psql -U worksafebc_app -d worksafebc -h localhost`, run `DROP TABLE claim_stops, claims, offices;`, then run `schema.sql` again as in Option B, step 3.
+
+To keep your saved claims, apply the change by hand instead (for example `ALTER TABLE claim_stops ADD COLUMN ...`).
+
+### Troubleshooting
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| "The validation server returned an error (500)" when submitting, or Review claims shows an error | The backend can't reach the database. Check it is running (`docker ps`, or the PostgreSQL service on Windows) and look in the backend console for the exact error. |
+| Backend console: `DATABASE_URL is not configured` | The line is missing from `backend/.env`, or the backend wasn't restarted after adding it. |
+| `ECONNREFUSED` | Nothing is listening on port 5432: the database isn't running, or it uses a different port. |
+| `password authentication failed for user "worksafebc_app"` | The password in `DATABASE_URL` doesn't match the one used to create the user. |
+| `relation "claims" does not exist` | The tables were never created. Run `schema.sql` (Option B, step 3), or recreate the Docker container. |
+| `column ... does not exist` | Your database is older than `schema.sql`. See [After `schema.sql` changes](#after-schemasql-changes). |
+| `port is already allocated` when running `docker run` | Another PostgreSQL is already using port 5432. Stop it, or change `-p 5432:5432` to `-p 5433:5432` and use `localhost:5433` in `DATABASE_URL`. |
+
 ## Running the Application
 
-Use two terminals.
+Start the database first (see [Database Setup](#database-setup); with Docker, `docker start worksafebc-db`). Then use two terminals.
 
 ```bash
 # Terminal 1: backend
@@ -251,7 +354,7 @@ If the claim changes after validation, the results are marked out of date and th
   ],
   "homeAddress": "8008 Jadetree Ct, Vancouver, BC",
   "assignedOfficeAddress": "5500 152 St, Surrey, BC",
-  "claimedDistance": "32",
+  "odometer": "32",
   "date": "2026-10-13"
 }
 ```
@@ -302,8 +405,8 @@ The verdict comes from Google's `possibleNextAction`, except that an `ACCEPT` be
 * Each leg returns up to three routes with distance, travel time with and without traffic, a summary, and an encoded route line.
 * **Trip date only:** departure times are not collected. Routes requests use `TRAFFIC_UNAWARE`, so travel times are average/static. Distances (what the mileage check uses) are unaffected. The travel date is still kept on the claim and shown in the results note.
 * Results are cached for identical requests, so the same pair of addresses in one claim costs one Google call.
-* **Distance check:** the claimed (odometer) distance is compared with the range from the shortest to the longest route for each leg, summed over the trip, with a 2 km tolerance (`distanceCheck.ts`). If any leg has no route, the check is skipped.
-* `POST /api/routes` returns, per leg, the route options, which is shortest and fastest, any error, and a short note that times are traffic-unaware. For the trip, it returns the combined routes and the shortest and longest totals. `homeAddress`, `assignedOfficeAddress`, and `claimedDistance` are ignored there.
+* **Distance check:** the odometer distance (the claim) is compared with the range from the shortest to the longest route for each leg, summed over the trip, with a 2 km tolerance (`distanceCheck.ts`). If any leg has no route, the check is skipped.
+* `POST /api/routes` returns, per leg, the route options, which is shortest and fastest, any error, and a short note that times are traffic-unaware. For the trip, it returns the combined routes and the shortest and longest totals. `homeAddress`, `assignedOfficeAddress`, and `odometer` are ignored there.
 * The rules engine calls Google through `routeStub.ts` (`getRouteKms()`), which returns kilometres for each leg's default (first) route. Lines changed for the Routes integration are marked `[google-routes]` in `server.ts`, `runClaim.ts`, and `routeStub.ts`.
 
 ### Route Map (Google Maps JavaScript API)
@@ -345,7 +448,7 @@ curl http://localhost:3001/api/health
 
 curl -s -X POST http://localhost:3001/api/claims/validate \
   -H "Content-Type: application/json" \
-  -d '{"name":"","homeAddress":"","assignedOffice":"","date":"2099-01-01","purpose":"","route":[{"type":"home","location":""}],"claimedDistance":"-50"}'
+  -d '{"name":"","homeAddress":"","assignedOffice":"","date":"2099-01-01","purpose":"","route":[{"type":"home","location":""}],"odometer":"-50"}'
 ```
 
 The second request should return `"valid": false` with errors for a future date, missing purpose, incomplete route, invalid distance, and home address needed (among others), plus warnings for name, home address, and assigned office. On Windows, run these in Git Bash; PowerShell handles the JSON quotes differently.
@@ -354,12 +457,10 @@ Visual checks of the map (rendering, markers, zoom and pan, mobile layout) need 
 
 ## Known Limitations
 
-* **Backend build fails:** `npm run build` in `backend/` reports `Cannot find module 'pg'`. `src/db.ts` imports `pg`, which isn't in `package.json`, and nothing else imports `db.ts` yet.
 * **Missing home address blocks every leg:** the rules engine needs the home-to-assigned-office distance before calculating any leg, so without a home address even full-mileage legs return "Could not get a distance."
-* **"Claimed distance" is ambiguous:** the check compares the claimed distance with the distance driven. In sponsor Example 3, entering the reimbursable 34.7 km is flagged as outside the 60.55 to 68.99 km driving range. The form field's label should state which distance is expected.
 * **Not yet included:** round-trip calculation, and flags for BC statutory holidays, ferry distance, tolls, and address partial matches.
 * **Map:** the map shows only each leg's default route, not the alternatives, and uses Google's legacy `Marker`.
-* **Proof of concept:** no database or authentication; claim history for anomaly checks comes from sample data.
+* **No authentication:** anyone who can open the app can use the **Review claims** page and see every saved claim, including names and route addresses. Use only synthetic or sample data.
 
 ## Open Questions for the Sponsor
 
