@@ -48,7 +48,6 @@ export const claimSchema = z.object({
   purpose: z.string(),
   route: z.array(routePointSchema),
   odometer: z.union([z.string(), z.number()]), // distance driven; this is the claim
-  claimedDistance: z.union([z.string(), z.number()]).optional(), // being phased out
 });
 
 // Google allows 280 characters across all fields, including the 2-letter region

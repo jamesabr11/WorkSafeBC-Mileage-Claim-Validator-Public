@@ -4,7 +4,29 @@
 import { officeById } from "./offices";
 import { resolveLocation, type ClaimFormValues } from "./validateClaim";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+// Local development: the backend runs separately on port 3001.
+// Built app (the hosted demo): the backend serves this page, so calls go to the
+// same address the page came from.
+const API_URL =
+  import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:3001" : "");
+
+// The browser Maps key. Locally it comes from VITE_GOOGLE_MAPS_API_KEY in
+// frontend/.env; the hosted demo has none there and asks the backend
+// (GET /api/config). Fetched once and shared. Null when there's no key.
+let mapsKey: Promise<string | null> | null = null;
+
+export function getMapsKey(): Promise<string | null> {
+  const built = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
+  if (built) return Promise.resolve(built);
+  mapsKey ??= fetch(`${API_URL}/api/config`)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data: { mapsKey?: string | null } | null) => data?.mapsKey || null)
+    .catch(() => {
+      mapsKey = null; // try again next time
+      return null;
+    });
+  return mapsKey;
+}
 
 // The raw form values (for /api/claims/validate) plus the resolved addresses
 // (for /api/validate and /api/routes). Each endpoint ignores what it doesn't use.
@@ -22,7 +44,6 @@ export interface ClaimRequest {
   assignedOfficeLng: number | null;
   date: string; // "YYYY-MM-DD"
   purpose: string;
-  claimedDistance: string;
   odometer: string;
   route: {
     type: string;
@@ -87,7 +108,6 @@ export function buildClaimRequest(values: ClaimFormValues): ClaimRequest {
     assignedOfficeLng: office?.lng ?? null,
     date: values.date,
     purpose: values.purpose,
-    claimedDistance: values.claimedDistance,
     odometer: values.odometer,
     route: values.route.map((point) => ({
       type: point.type,
@@ -289,3 +309,82 @@ export const checkAddresses = (addresses: string[]) =>
 export const checkClaim = (body: ClaimRequest) => post<ClaimCheck>("/api/claims/validate", body);
 export const runRules = (body: ClaimRequest) => post<ClaimReport>("/api/validate", body);
 export const getRoutes = (body: ClaimRequest) => post<TripRoutes>("/api/routes", body);
+
+// POST /api/claims: Save a validated mileage claim to PostgreSQL
+
+export interface SavedClaim {
+  claim_id: number;
+  status: "Approved" | "Flagged";
+  reimbursement_amount: string;
+  created_at: string;
+}
+
+export interface SaveClaimResponse {
+  message: string;
+  claim: SavedClaim;
+}
+
+export const submitClaim = (body: ClaimRequest) =>
+  post<SaveClaimResponse>("/api/claims", body);
+// GET /api/claims and /api/claims/:id: saved claims for Accounting to review.
+// PostgreSQL NUMERIC columns arrive as strings, so the km and $ fields are strings.
+
+export interface StoredFlag {
+  type?: string;
+  message: string;
+}
+
+export interface ClaimSummary {
+  claim_id: number;
+  employee_name: string | null;
+  travel_date: string; // "YYYY-MM-DD"
+  business_purpose: string;
+  odometer_distance_km: string; // distance driven as entered; this is the claim
+  total_driven_km: string | null;
+  reimbursable_distance_km: string | null;
+  reimbursement_rate: string;
+  reimbursement_amount: string | null;
+  distance_check_status: string;
+  distance_check_message: string | null;
+  flags: StoredFlag[];
+  status: "Approved" | "Flagged";
+  created_at: string;
+}
+
+export interface ClaimStop {
+  stop_id: number;
+  stop_order: number;
+  location_type: string;
+  location: string;
+  manual_entry: boolean;
+  manual_note: string | null;
+  leg_distance_km: string | null;
+  leg_reimbursable_km: string | null;
+  leg_reason: string | null;
+  leg_polyline: string | null; // encoded route line to the next stop; null for the last stop
+}
+
+export interface ClaimDetail extends ClaimSummary {
+  office_id: string | null;
+  office_name: string | null;
+  routes_source: string;
+  stops: ClaimStop[];
+}
+
+async function get<T>(path: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`);
+  } catch {
+    throw new Error("Couldn't reach the server. Check that the backend is running.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.error ?? `The server returned an error (${res.status}).`);
+  }
+  return data as T;
+}
+
+export const listClaims = () =>
+  get<{ count: number; claims: ClaimSummary[] }>("/api/claims");
+export const fetchClaim = (id: number) => get<ClaimDetail>(`/api/claims/${id}`);

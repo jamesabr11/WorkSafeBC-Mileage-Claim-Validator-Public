@@ -13,29 +13,14 @@ CREATE TABLE IF NOT EXISTS offices (
 ALTER TABLE offices ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
 ALTER TABLE offices ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
 
--- 2. Employees (accounts, login, dashboard stats & form auto-fill)
-CREATE TABLE IF NOT EXISTS employees (
-  employee_id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  name VARCHAR(150) NOT NULL,
-  password_hash TEXT NOT NULL,
-  home_address TEXT,
-  home_address_place_id VARCHAR(255),
-  office_id VARCHAR(50) REFERENCES offices(office_id) ON DELETE SET NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- 3. Claims (only passing claims are inserted here)
+-- 2. Claims (only passing claims are inserted here)
 CREATE TABLE IF NOT EXISTS claims (
   claim_id SERIAL PRIMARY KEY,
-  employee_id INT REFERENCES employees(employee_id) ON DELETE CASCADE,
-  employee_name_snapshot VARCHAR(150), -- keeps name if unauthenticated or for audit
+  employee_name_snapshot VARCHAR(150), -- employee name as typed on the claim; used to match claim history
   office_id VARCHAR(50) REFERENCES offices(office_id) ON DELETE SET NULL,
-  travel_date DATE NOT NULL,
-  departure_time TIME,
+  travel_date DATE NOT NULL,          -- trip date only; departure times are not collected
   business_purpose TEXT NOT NULL,
-  claimed_distance_km NUMERIC(8, 2) NOT NULL,
-  odometer_distance_km NUMERIC(8, 2) NOT NULL,
+  odometer_distance_km NUMERIC(8, 2) NOT NULL, -- distance driven as entered; this is the claim
   total_driven_km NUMERIC(8, 2),
   reimbursable_distance_km NUMERIC(8, 2),
   reimbursement_rate NUMERIC(6, 2) NOT NULL DEFAULT 0.70,
@@ -48,7 +33,7 @@ CREATE TABLE IF NOT EXISTS claims (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. Claim Stops (ordered stops + calculated leg results)
+-- 3. Claim Stops (ordered stops + calculated leg results)
 CREATE TABLE IF NOT EXISTS claim_stops (
   stop_id SERIAL PRIMARY KEY,
   claim_id INT NOT NULL REFERENCES claims(claim_id) ON DELETE CASCADE,
@@ -58,13 +43,13 @@ CREATE TABLE IF NOT EXISTS claim_stops (
   place_id VARCHAR(255),
   manual_entry BOOLEAN NOT NULL DEFAULT FALSE,
   manual_note TEXT,
-  departure_time TIME,
   leg_distance_km NUMERIC(8, 2),      -- distance from this stop to the next
   leg_reimbursable_km NUMERIC(8, 2),  -- reimbursable km for this leg
-  leg_reason TEXT                     -- rule engine explanation
+  leg_reason TEXT,                    -- rule engine explanation
+  leg_polyline TEXT                   -- Google encoded route line to the next stop, for the review map
 );
 
-CREATE INDEX IF NOT EXISTS idx_claims_employee_date ON claims(employee_id, travel_date);
+CREATE INDEX IF NOT EXISTS idx_claims_employee_date ON claims(LOWER(TRIM(employee_name_snapshot)), travel_date);
 CREATE INDEX IF NOT EXISTS idx_claim_stops_claim_order ON claim_stops(claim_id, stop_order);
 
 -- Seed WorkSafeBC Offices

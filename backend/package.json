@@ -5,18 +5,20 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/departureTime.test.ts tests/tripRoutes.test.ts tests/googleRoutes.test.ts tests/addressValidation.test.ts tests/googlePlaces.test.ts tests/manualAddressFlags.test.ts tests/examples.test.ts tests/ruleEngine.test.ts tests/ruleCoverage.test.ts tests/distanceCheck.test.ts tests/anomalyChecks.test.ts && npx vitest run tests/validateClaim.test.ts"
+    "test": "tsx --test tests/departureTime.test.ts tests/tripRoutes.test.ts tests/googleRoutes.test.ts tests/addressValidation.test.ts tests/googlePlaces.test.ts tests/manualAddressFlags.test.ts tests/examples.test.ts tests/ruleEngine.test.ts tests/ruleCoverage.test.ts tests/distanceCheck.test.ts tests/anomalyChecks.test.ts tests/sitePassword.test.ts && npx vitest run tests/validateClaim.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",
     "date-holidays": "^3.39.2",
     "express": "^5.3.0",
+    "pg": "^8.23.1",
     "zod": "^3.22.4"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.5",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^1.1.0"

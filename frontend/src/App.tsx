@@ -6,6 +6,7 @@ import {
   MAX_STOPS,
   pointLabel,
   resolveLocation,
+  routePointNames,
   validateClaim,
   type ClaimFormValues,
   type Issue,
@@ -19,9 +20,11 @@ import {
   checkClaim,
   getRoutes,
   runRules,
+  submitClaim,
   type ClaimCheck,
   type ClaimReport,
   type TripRoutes,
+  type SavedClaim,
 } from "./api";
 import AddressAutocomplete from "./AddressAutocomplete";
 import AddressReview, { type ReviewItem } from "./AddressReview";
@@ -34,18 +37,25 @@ type ServerState =
   | { status: "error"; message: string }
   | { status: "review"; requestKey: string; items: ReviewItem[] }
   | { status: "rejected"; requestKey: string; check: ClaimCheck }
-  | { status: "done"; requestKey: string; check: ClaimCheck; report: ClaimReport; routes: TripRoutes };
+  | {
+      status: "done";
+      requestKey: string;
+      check: ClaimCheck;
+      report: ClaimReport;
+      routes: TripRoutes;
+      pointNames: string[]; // route points as entered, for the results
+    };
 
 function FieldIssues({ issues }: { issues: Issue[] }) {
   return (
     <>
       {issues.map((issue, i) => (
         <span
-          key={ i }
-          className={ issue.level === "error" ? "field-error" : "field-warning" }
-          role={ issue.level === "error" ? "alert" : undefined }
+          key={i}
+          className={issue.level === "error" ? "field-error" : "field-warning"}
+          role={issue.level === "error" ? "alert" : undefined}
         >
-          { issue.message }
+          {issue.message}
         </span>
       ))}
     </>
@@ -57,10 +67,10 @@ function OfficeOptions({ exclude }: { exclude?: string }) {
     <>
       <option value="">Select an office</option>
       {OFFICE_REGIONS.map((region) => (
-        <optgroup key={ region } label={ region }>
+        <optgroup key={region} label={region}>
           {OFFICES.filter((office) => office.region === region && office.office_id !== exclude).map((office) => (
-            <option key={ office.office_id } value={ office.office_id }>
-              { office.name }: { office.address }
+            <option key={office.office_id} value={office.office_id}>
+              {office.name}: {office.address}
             </option>
           ))}
         </optgroup>
@@ -90,18 +100,18 @@ function AddressSource({
     <>
       {matched && !manualEntry && <span className="field-ok">Matched to a Google address.</span>}
       <label className="manual-entry">
-        <input type="checkbox" { ...manualCheckbox } /> I can't find this address
+        <input type="checkbox" {...manualCheckbox} /> I can't find this address
       </label>
       {manualEntry && (
         <span className="manual-note">
-          <label htmlFor={ `${id}-note` }>Describe where this is, so Accounting can check it:</label>
+          <label htmlFor={`${id}-note`}>Describe where this is, so Accounting can check it:</label>
           <textarea
-            id={ `${id}-note` }
-            rows={ 2 }
+            id={`${id}-note`}
+            rows={2}
             placeholder="Example: Logging block 4, km 23 on the forest service road"
-            { ...manualNote }
+            {...manualNote}
           />
-          <FieldIssues issues={ noteIssues } />
+          <FieldIssues issues={noteIssues} />
         </span>
       )}
     </>
@@ -145,7 +155,6 @@ export default function App() {
       date: "",
       purpose: "",
       route: [emptyPoint, emptyPoint], // Origin, Stop 1, etc.
-      claimedDistance: "",
       odometer: "",
     },
   });
@@ -170,6 +179,15 @@ export default function App() {
   const addStop = () => append(emptyPoint);
 
   const [server, setServer] = useState<ServerState>({ status: "idle" });
+  // Database submission status
+  const [savingClaim, setSavingClaim] = useState(false);
+
+  const [savedClaim, setSavedClaim] = useState<{
+    requestKey: string;
+    claim: SavedClaim;
+  } | null>(null);
+
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [addressesMocked, setAddressesMocked] = useState(false);
 
   // Addresses Google accepted or the employee confirmed, so they aren't sent
@@ -209,16 +227,61 @@ export default function App() {
           return;
         }
       }
-
       const check = await checkClaim(request);
       if (!check.valid) {
         setServer({ status: "rejected", requestKey, check });
         return;
       }
       const [report, routes] = await Promise.all([runRules(request), getRoutes(request)]);
-      setServer({ status: "done", requestKey, check, report, routes });
+      setServer({
+        status: "done",
+        requestKey,
+        check,
+        report,
+        routes,
+        pointNames: routePointNames(data),
+      });
     } catch (err) {
       setServer({ status: "error", message: (err as Error).message });
+    }
+  };
+
+  // DATABASE: Submit validated claim to PostgreSQL
+
+
+  const handleSaveClaim = async () => {
+    if (savingClaim || server.status !== "done" || isStale) {
+      return;
+    }
+
+    const request = buildClaimRequest(getValues());
+    const requestKey = JSON.stringify(request);
+
+    // Prevent submitting the same claim twice
+    if (savedClaim?.requestKey === requestKey) {
+      return;
+    }
+
+    setSavingClaim(true);
+    setSaveError(null);
+
+    try {
+      const response = await submitClaim(request);
+
+      setSavedClaim({
+        requestKey,
+        claim: response.claim,
+      });
+
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : "Unable to save mileage claim."
+      );
+
+    } finally {
+      setSavingClaim(false);
     }
   };
 
@@ -255,15 +318,11 @@ export default function App() {
 
   return (
     <>
-      <header>
-        <h1>WorkSafeBC Mileage Claim Validator</h1>
-      </header>
-
       <main>
         <section>
           <h2>Mileage Claim</h2>
 
-          <form onSubmit={ handleSubmit(onSubmit) } noValidate>
+          <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <fieldset>
               <legend>Employee Information</legend>
 
@@ -274,9 +333,9 @@ export default function App() {
                   type="text"
                   id="name"
                   placeholder="Enter your name"
-                  { ...register("name") }
+                  {...register("name")}
                 />
-                <FieldIssues issues={ issuesFor("name") } />
+                <FieldIssues issues={issuesFor("name")} />
               </p>
 
               <div className="form-field">
@@ -286,33 +345,33 @@ export default function App() {
                   id="home-address"
                   placeholder="Enter your home address"
                   kind="address"
-                  registration={ register("homeAddress") }
-                  suggest={ !values.homeAddressManualEntry }
-                  onPick={ (suggestion) => {
+                  registration={register("homeAddress")}
+                  suggest={!values.homeAddressManualEntry}
+                  onPick={(suggestion) => {
                     setValue("homeAddress", suggestion.text, { shouldTouch: true, shouldDirty: true });
                     setValue("homeAddressPlaceId", suggestion.placeId);
                     setValue("homeAddressLat", suggestion.lat);
                     setValue("homeAddressLng", suggestion.lng);
-                  } }
-                  onType={ () => {
+                  }}
+                  onType={() => {
                     setValue("homeAddressPlaceId", "");
                     setValue("homeAddressLat", null);
                     setValue("homeAddressLng", null);
-                  } }
-                  onCantFind={ () => {
+                  }}
+                  onCantFind={() => {
                     setValue("homeAddressManualEntry", true);
                     setValue("homeAddressLat", null);
                     setValue("homeAddressLng", null);
-                  } }
+                  }}
                 />
-                <FieldIssues issues={ issuesFor("homeAddress") } />
+                <FieldIssues issues={issuesFor("homeAddress")} />
                 <AddressSource
                   id="home-address"
-                  matched={ Boolean(values.homeAddressPlaceId) }
-                  manualEntry={ values.homeAddressManualEntry }
-                  manualCheckbox={ register("homeAddressManualEntry") }
-                  manualNote={ register("homeAddressManualNote") }
-                  noteIssues={ issuesFor("homeAddressManualNote") }
+                  matched={Boolean(values.homeAddressPlaceId)}
+                  manualEntry={values.homeAddressManualEntry}
+                  manualCheckbox={register("homeAddressManualEntry")}
+                  manualNote={register("homeAddressManualNote")}
+                  noteIssues={issuesFor("homeAddressManualNote")}
                 />
               </div>
 
@@ -329,7 +388,7 @@ export default function App() {
                 >
                   <OfficeOptions />
                 </select>
-                <FieldIssues issues={ issuesFor("assignedOffice") } />
+                <FieldIssues issues={issuesFor("assignedOffice")} />
               </p>
             </fieldset>
 
@@ -339,8 +398,8 @@ export default function App() {
               <p>
                 <label htmlFor="date">Travel Date:</label>
                 <br />
-                <input type="date" id="date" required { ...register("date") } />
-                <FieldIssues issues={ issuesFor("date") } />
+                <input type="date" id="date" required {...register("date")} />
+                <FieldIssues issues={issuesFor("date")} />
               </p>
 
               <p>
@@ -351,9 +410,9 @@ export default function App() {
                   id="purpose"
                   placeholder="Example: Business meeting"
                   required
-                  { ...register("purpose") }
+                  {...register("purpose")}
                 />
-                <FieldIssues issues={ issuesFor("purpose") } />
+                <FieldIssues issues={issuesFor("purpose")} />
               </p>
             </fieldset>
 
@@ -370,10 +429,10 @@ export default function App() {
                     <legend>{label}{isFinal ? " (final destination)" : ""}</legend>
 
                     <p>
-                      <label htmlFor={ `type-${index}` }>Location type:</label>
+                      <label htmlFor={`type-${index}`}>Location type:</label>
                       <br />
                       <select
-                        id={ `type-${index}` }
+                        id={`type-${index}`}
                         {...register(`route.${index}.type`, {
                           // changing the type starts the location over
                           onChange: (event) => {
@@ -392,24 +451,24 @@ export default function App() {
                       >
                         <option value="">Select location type</option>
                         {LOCATION_TYPES.map((locType) => (
-                          <option key={ locType.value } value={ locType.value }>
-                            { locType.label }
+                          <option key={locType.value} value={locType.value}>
+                            {locType.label}
                           </option>
                         ))}
                       </select>
-                      <FieldIssues issues={ issuesFor(`route.${index}.type`) } />
+                      <FieldIssues issues={issuesFor(`route.${index}.type`)} />
                     </p>
 
                     {point.type === "home" && (
                       <p>
-                        Home address:{ " " }
-                        { resolveLocation(point, values) || '(Please enter your home address in the "Employee Information" section above)' }
+                        Home address:{" "}
+                        {resolveLocation(point, values) || '(Please enter your home address in the "Employee Information" section above)'}
                       </p>
                     )}
 
                     {point.type === "assigned-office" && (
                       <p>
-                        Assigned office:{ " " }
+                        Assigned office:{" "}
                         {assignedOfficeInfo
                           ? `${assignedOfficeInfo.name}: ${assignedOfficeInfo.address}`
                           : '(Please select your assigned office in the "Employee Information" section above)'
@@ -419,10 +478,10 @@ export default function App() {
 
                     {point.type === "non-assigned-office" && (
                       <p>
-                        <label htmlFor={ `location-${index}` }>WorkSafeBC office:</label>
+                        <label htmlFor={`location-${index}`}>WorkSafeBC office:</label>
                         <br />
                         <select
-                          id={ `location-${index}` }
+                          id={`location-${index}`}
                           {...register(`route.${index}.location`, {
                             onChange: (event) =>
                               setValue(`route.${index}.location`, event.target.value, {
@@ -430,63 +489,63 @@ export default function App() {
                               }),
                           })}
                         >
-                          <OfficeOptions exclude={ values.assignedOffice }/>
+                          <OfficeOptions exclude={values.assignedOffice} />
                         </select>
-                        <FieldIssues issues={ issuesFor(`route.${index}.location`) } />
+                        <FieldIssues issues={issuesFor(`route.${index}.location`)} />
                       </p>
                     )}
 
                     {(point.type === "non-worksafebc" || point.type === "terminal") && (
                       <div className="form-field">
-                        <label htmlFor={ `location-${index}` }>
-                          { point.type === "terminal" ? "Terminal:" : "Address or location name:" }
+                        <label htmlFor={`location-${index}`}>
+                          {point.type === "terminal" ? "Terminal:" : "Address or location name:"}
                         </label>
                         <br />
                         <AddressAutocomplete
-                          id={ `location-${index}` }
+                          id={`location-${index}`}
                           placeholder={
                             point.type === "terminal"
                               ? "Example: Vancouver International Airport"
                               : "Enter address or location name"
                           }
-                          kind={ point.type === "terminal" ? "terminal" : "address" }
-                          registration={ register(`route.${index}.location`) }
-                          suggest={ !point.manualEntry }
-                          onPick={ (suggestion) => {
+                          kind={point.type === "terminal" ? "terminal" : "address"}
+                          registration={register(`route.${index}.location`)}
+                          suggest={!point.manualEntry}
+                          onPick={(suggestion) => {
                             setValue(`route.${index}.location`, suggestion.text, { shouldTouch: true, shouldDirty: true });
                             setValue(`route.${index}.placeId`, suggestion.placeId);
                             setValue(`route.${index}.lat`, suggestion.lat);
                             setValue(`route.${index}.lng`, suggestion.lng);
                             setValue(`route.${index}.verifiedTerminal`, suggestion.verifiedTerminal);
-                          } }
-                          onType={ () => {
+                          }}
+                          onType={() => {
                             setValue(`route.${index}.placeId`, "");
                             setValue(`route.${index}.lat`, null);
                             setValue(`route.${index}.lng`, null);
                             setValue(`route.${index}.verifiedTerminal`, false);
-                          } }
-                          onCantFind={ () => {
+                          }}
+                          onCantFind={() => {
                             setValue(`route.${index}.manualEntry`, true);
                             setValue(`route.${index}.lat`, null);
                             setValue(`route.${index}.lng`, null);
                             setValue(`route.${index}.verifiedTerminal`, false);
-                          } }
+                          }}
                         />
-                        <FieldIssues issues={ issuesFor(`route.${index}.location`) } />
+                        <FieldIssues issues={issuesFor(`route.${index}.location`)} />
                         <AddressSource
-                          id={ `location-${index}` }
-                          matched={ Boolean(point.placeId) }
-                          manualEntry={ point.manualEntry }
-                          manualCheckbox={ register(`route.${index}.manualEntry`) }
-                          manualNote={ register(`route.${index}.manualNote`) }
-                          noteIssues={ issuesFor(`route.${index}.manualNote`) }
+                          id={`location-${index}`}
+                          matched={Boolean(point.placeId)}
+                          manualEntry={point.manualEntry}
+                          manualCheckbox={register(`route.${index}.manualEntry`)}
+                          manualNote={register(`route.${index}.manualNote`)}
+                          noteIssues={issuesFor(`route.${index}.manualNote`)}
                         />
                       </div>
                     )}
 
                     {count > 2 && index > 0 && (
-                      <button type="button" onClick={ () => remove(index) }>
-                        Remove { label.toLowerCase() }
+                      <button type="button" onClick={() => remove(index)}>
+                        Remove {label.toLowerCase()}
                       </button>
                     )}
                   </fieldset>
@@ -494,32 +553,17 @@ export default function App() {
               })}
 
               <p>
-                <button type="button" onClick={ addStop } disabled={ count > MAX_STOPS }>
+                <button type="button" onClick={addStop} disabled={count > MAX_STOPS}>
                   Add stop
                 </button>
-                { count > MAX_STOPS && <span className="field-warning"> You've reached the maximum of {MAX_STOPS} stops.</span> }
+                {count > MAX_STOPS && <span className="field-warning"> You've reached the maximum of {MAX_STOPS} stops.</span>}
                 <FieldIssues
-                  issues={ submitted ? liveIssues.filter((issue) => issue.field === "route") : [] }
+                  issues={submitted ? liveIssues.filter((issue) => issue.field === "route") : []}
                 />
               </p>
 
               <p>
-                <label htmlFor="claimed-distance">Reimbursable Distance Claimed (km):</label>
-                <br />
-                <input
-                  type="number"
-                  id="claimed-distance"
-                  min="0"
-                  step="0.1"
-                  placeholder="Please enter your claimed trip distance"
-                  required
-                  { ...register("claimedDistance") }
-                />
-                <FieldIssues issues={ issuesFor("claimedDistance") } />
-              </p>
-
-              <p>
-                <label htmlFor="odometer">Distance Driven per Odometer (km):</label>
+                <label htmlFor="odometer">Distance Driven (km):</label>
                 <br />
                 <input
                   type="number"
@@ -528,9 +572,9 @@ export default function App() {
                   step="0.1"
                   placeholder="Enter the distance shown on your odometer for this trip"
                   required
-                  { ...register("odometer") }
+                  {...register("odometer")}
                 />
-                <FieldIssues issues={ issuesFor("odometer") } />
+                <FieldIssues issues={issuesFor("odometer")} />
               </p>
             </fieldset>
 
@@ -540,8 +584,8 @@ export default function App() {
                 Your claim will be checked for missing information and policy
                 requirements.
               </p>
-              <button type="submit" disabled={ server.status === "loading" }>
-                { server.status === "loading" ? "Checking..." : "Validate Mileage Claim" }
+              <button type="submit" disabled={server.status === "loading"}>
+                {server.status === "loading" ? "Checking..." : "Validate Mileage Claim"}
               </button>
             </section>
           </form>
@@ -557,9 +601,9 @@ export default function App() {
                 <ul>
                   {liveIssues.map((issue, i) => (
                     <li key={i}>
-                      { issue.level === "error" ? "Error: " : "Review: " }
-                      { issue.where ? `${issue.where}: ` : "" }
-                      { issue.message }
+                      {issue.level === "error" ? "Error: " : "Review: "}
+                      {issue.where ? `${issue.where}: ` : ""}
+                      {issue.message}
                     </li>
                   ))}
                 </ul>
@@ -567,7 +611,7 @@ export default function App() {
 
             {server.status === "loading" && <p>Checking your claim with Google Maps...</p>}
 
-            {server.status === "error" && <p className="field-error">{ server.message }</p>}
+            {server.status === "error" && <p className="field-error">{server.message}</p>}
 
             {isStale && (
               <p className="field-warning">
@@ -577,17 +621,17 @@ export default function App() {
 
             {server.status === "review" && !isStale && (
               <AddressReview
-                items={ server.items }
-                onUseSuggested={ acceptSuggestion }
-                onKeepEntered={ (item) => finishReview(item, item.input) }
-                onBackToForm={ backToForm }
+                items={server.items}
+                onUseSuggested={acceptSuggestion}
+                onKeepEntered={(item) => finishReview(item, item.input)}
+                onBackToForm={backToForm}
               />
             )}
 
             {server.status === "rejected" && (
               <ul>
                 {server.check.errors.map((issue, i) => (
-                  <li key={ i }>Error: { issue.message }</li>
+                  <li key={i}>Error: {issue.message}</li>
                 ))}
               </ul>
             )}
@@ -596,9 +640,57 @@ export default function App() {
               <p className="field-warning">Addresses weren't verified. The server isn't connected to Google.</p>
             )}
 
-            {server.status === "done" && <DistanceResults report={ server.report } routes={ server.routes } />}
+            {server.status === "done" && (
+              <DistanceResults
+                report={server.report}
+                routes={server.routes}
+                pointNames={server.pointNames}
+              />
+            )}
 
-            {server.status === "done" && !isStale && <RouteMap routes={ server.routes } />}
+            {server.status === "done" && !isStale && <RouteMap routes={server.routes} />}
+            {/* Submit validated claim to PostgreSQL */}
+            {server.status === "done" && !isStale && (
+              <section className="claim-submission">
+                <h2>Submit Mileage Claim</h2>
+
+                <p>
+                  Please review your mileage calculations and validation
+                  results before submitting your claim.
+                </p>
+
+                {savedClaim?.requestKey !== server.requestKey ? (
+                  <button
+                    type="button"
+                    onClick={handleSaveClaim}
+                    disabled={savingClaim}
+                  >
+                    {savingClaim ? "Submitting..." : "Submit Claim"}
+                  </button>
+                ) : (
+                  <div className="submission-success">
+                    <h3>Claim Submitted Successfully!</h3>
+
+                    <p>
+                      <strong>Claim ID:</strong>{" "}
+                      {savedClaim.claim.claim_id}
+                    </p>
+
+                    {/* Status and reimbursement amount are for Accounting only
+                        (see the Review claims page), so they aren't shown here. */}
+                    <p>
+                      Your mileage claim has been sent to Accounting for review.
+                    </p>
+                  </div>
+                )}
+
+                {saveError && (
+                  <p className="field-error" role="alert">
+                    {saveError}
+                  </p>
+                )}
+              </section>
+            )}
           </div>
         </section>
       </main>

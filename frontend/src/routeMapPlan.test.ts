@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TripLeg, TripRoutes } from "./api";
-import { planMap } from "./routeMapPlan";
+import { planMap, planSavedRoute } from "./routeMapPlan";
 
 const leg = (from: string, to: string, poly: string | null, error: string | null = null): TripLeg => ({
   label: "",
@@ -42,5 +42,30 @@ describe("planMap", () => {
   it("returns null when any leg failed or there are no legs", () => {
     expect(planMap(trip([leg("H", "S", "p1"), leg("S", "O", "p2", "boom")]))).toBeNull();
     expect(planMap(trip([]))).toBeNull();
+  });
+});
+
+describe("planSavedRoute", () => {
+  const stop = (location: string, leg_polyline: string | null) => ({ location, leg_polyline });
+
+  it("draws a saved claim the same way, ignoring the last stop's empty line", () => {
+    const plan = planSavedRoute([stop("H", "p1"), stop("S1", "p2"), stop("O", null)]);
+    expect(plan).toEqual({
+      paths: ["p1", "p2"],
+      stops: [
+        { label: "A", address: "H" },
+        { label: "1", address: "S1" },
+        { label: "B", address: "O" },
+      ],
+    });
+  });
+
+  it("returns null when a leg has no saved line (mock mode or an older claim)", () => {
+    expect(planSavedRoute([stop("H", "p1"), stop("S", null), stop("O", null)])).toBeNull();
+  });
+
+  it("returns null with fewer than two stops", () => {
+    expect(planSavedRoute([stop("H", null)])).toBeNull();
+    expect(planSavedRoute([])).toBeNull();
   });
 });
