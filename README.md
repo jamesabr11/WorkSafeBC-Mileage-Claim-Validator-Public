@@ -587,6 +587,7 @@ Visual checks of the map (rendering, markers, zoom and pan, mobile layout) need 
 
 * **Missing home address blocks every leg:** the rules engine needs the home-to-assigned-office distance before calculating any leg, so without a home address even full-mileage legs return "Could not get a distance."
 * **Not yet included:** round-trip calculation, and flags for BC statutory holidays, ferry distance, tolls, and address partial matches.
+* **Travel terminal autocomplete types:** suggestions are limited to five Google primary types (`airport`, `ferry_terminal`, `train_station`, `bus_station`, `transit_station`). SkyTrain stations (usually `subway_station` / `light_rail_station`) often don't appear; bus bays do. Multi-modal hubs can be uneven (e.g. Lonsdale SeaBus shows as a ferry terminal, while Waterfront SeaBus is folded into the station hub). Revisit the type list (still max five) so Lower Mainland rail and ferry terminals are easier to pick.
 * **Map:** the map shows only each leg's default route, not the alternatives, and uses Google's legacy `Marker`.
 * **No user accounts:** anyone who can open the app can use the **Review claims** page and see every saved claim, including names and route addresses. The hosted demo has one shared password (`SITE_PASSWORD`), which keeps out strangers but doesn't tell employees and Accounting apart. Use only synthetic or sample data.
 
