@@ -3,8 +3,8 @@ export interface Office {
   name: string;
   address: string;
   region: string;
-  // Optional fixed coords for near-office checks (fill when known).
-  // Until set, Austin can geocode `address` once or leave near-office flags off.
+  // Optional fixed coords. If omitted, /api/validate loads from the DB or
+  // resolves the address on demand for offices on the claim (officeGeocode.ts).
   lat?: number;
   lng?: number;
 }

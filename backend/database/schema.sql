@@ -3,8 +3,15 @@ CREATE TABLE IF NOT EXISTS offices (
   office_id VARCHAR(50) PRIMARY KEY,
   name VARCHAR(150) NOT NULL,
   address TEXT NOT NULL,
-  region VARCHAR(100) NOT NULL
+  region VARCHAR(100) NOT NULL,
+  -- Filled on demand the first time an office appears on a claim (see officeGeocode.ts)
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION
 );
+
+-- Existing databases created before lat/lng existed
+ALTER TABLE offices ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
+ALTER TABLE offices ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
 
 -- 2. Employees (accounts, login, dashboard stats & form auto-fill)
 CREATE TABLE IF NOT EXISTS employees (

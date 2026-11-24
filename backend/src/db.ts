@@ -5,10 +5,47 @@ export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
+export interface OfficeCoordRow {
+  lat: number;
+  lng: number;
+}
+
+function dbConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+/** Read stored office coords. null = no coords yet. Throws if the DB is unreachable. */
+export async function getOfficeCoords(
+  officeId: string,
+): Promise<OfficeCoordRow | null> {
+  const { rows } = await pool.query<{ lat: string | number | null; lng: string | number | null }>(
+    `SELECT lat, lng FROM offices WHERE office_id = $1`,
+    [officeId],
+  );
+  if (rows.length === 0) return null;
+  const lat = rows[0].lat === null ? NaN : Number(rows[0].lat);
+  const lng = rows[0].lng === null ? NaN : Number(rows[0].lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return { lat, lng };
+}
+
+/** Persist office coords after a successful Places lookup. Throws if the DB is unreachable. */
+export async function saveOfficeCoords(
+  officeId: string,
+  coord: OfficeCoordRow,
+): Promise<void> {
+  await pool.query(
+    `UPDATE offices SET lat = $2, lng = $3 WHERE office_id = $1`,
+    [officeId, coord.lat, coord.lng],
+  );
+}
+
+export { dbConfigured };
+
 // 1. Fetch all offices for the dropdown
 export async function getAllOffices() {
   const { rows } = await pool.query(
-    `SELECT office_id, name, address, region
+    `SELECT office_id, name, address, region, lat, lng
      FROM offices
      ORDER BY region ASC, name ASC`
   );

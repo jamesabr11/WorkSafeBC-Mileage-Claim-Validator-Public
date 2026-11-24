@@ -9,8 +9,18 @@ export const MIN_HISTORY_FOR_HIGH_MILEAGE = 3; // need at least this many past c
 export interface ClaimRecord {
   employee: string; // name as typed on the form
   date: string; // YYYY-MM-DD
-  route: { address: string }[]; // stops in order
+  route: {
+    address: string;
+    // Optional geo handoff for nearby checks (ignored until those checks run)
+    type?: string;
+    lat?: unknown;
+    lng?: unknown;
+    verifiedTerminal?: boolean;
+  }[]; // stops in order
   claimedKm: number;
+  home?: { lat?: unknown; lng?: unknown };
+  // Offices with coords for near-office checks (filled on demand for this claim)
+  offices?: { name: string; lat?: unknown; lng?: unknown }[];
 }
 
 const bc = new Holidays("CA", "BC");

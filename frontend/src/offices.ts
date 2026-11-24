@@ -7,7 +7,7 @@ export interface Office {
   name: string;
   address: string;
   region: string;
-  // Optional fixed coords for near-office checks (fill when known)
+  // Optional fixed coords. Backend fills these on demand for offices on the claim.
   lat?: number;
   lng?: number;
 }

@@ -13,6 +13,8 @@ import {
 } from "./validation/claimSchema"; // [places] added placeSelectionSchema, placeSuggestionSchema
 import { placesMode, selectPlace, suggestPlaces } from "./engine/googlePlaces"; // [places] added
 import { manualAddressFlags } from "./engine/manualAddressFlags"; // [places] added
+import { fillClaimOfficeCoords } from "./engine/officeGeocode";
+import { officeById } from "./validation/offices";
 import { validateClaim } from "./validation/validateClaim";
 import { checkAnomalies } from "./engine/anomalyChecks";
 import { SAMPLE_HISTORY } from "./engine/sampleClaims";
@@ -125,31 +127,85 @@ app.post("/api/validate", async (req, res) => {
     res.status(400).json({ error: "route is required" });
     return;
   }
-  const report = await runClaim({
+
+  // On-demand lat/lng for offices on this claim only. Prefers DB-stored
+  // coords; otherwise Places lookup + save. If the DB is down, one-shot
+  // lookup with no cache. Failures leave coords null; the claim still runs.
+  const claim = await fillClaimOfficeCoords({
+    ...b,
+    assignedOffice: b.assignedOffice,
+    assignedOfficeLat: b.assignedOfficeLat,
+    assignedOfficeLng: b.assignedOfficeLng,
     route: b.route,
-    homeAddress: String(b.homeAddress ?? ""),
-    homeLat: b.homeAddressLat ?? null,
-    homeLng: b.homeAddressLng ?? null,
-    assignedOfficeAddress: String(b.assignedOfficeAddress ?? ""),
-    assignedOfficeLat: b.assignedOfficeLat ?? null,
-    assignedOfficeLng: b.assignedOfficeLng ?? null,
-    claimedDistance: String(b.claimedDistance ?? ""),
-    date: b.date === undefined ? undefined : String(b.date),
-    odometer: b.odometer === undefined ? undefined : String(b.odometer),
   });
 
+  const report = await runClaim({
+    route: claim.route,
+    homeAddress: String(claim.homeAddress ?? b.homeAddress ?? ""),
+    homeLat: claim.homeAddressLat ?? b.homeAddressLat ?? null,
+    homeLng: claim.homeAddressLng ?? b.homeAddressLng ?? null,
+    assignedOfficeAddress: String(
+      claim.assignedOfficeAddress ?? b.assignedOfficeAddress ?? "",
+    ),
+    assignedOfficeLat: claim.assignedOfficeLat,
+    assignedOfficeLng: claim.assignedOfficeLng,
+    claimedDistance: String(claim.claimedDistance ?? b.claimedDistance ?? ""),
+    date:
+      claim.date === undefined && b.date === undefined
+        ? undefined
+        : String(claim.date ?? b.date),
+    odometer:
+      claim.odometer === undefined && b.odometer === undefined
+        ? undefined
+        : String(claim.odometer ?? b.odometer ?? ""),
+  });
+
+  // Offices that appear on this claim, with coords when resolved (for near-office checks)
+  const officesForFlags: { name: string; lat: number; lng: number }[] = [];
+  const pushOffice = (id: string, lat: unknown, lng: unknown) => {
+    const la = Number(lat);
+    const ln = Number(lng);
+    if (!id || !Number.isFinite(la) || !Number.isFinite(ln)) return;
+    if (officesForFlags.some((o) => o.lat === la && o.lng === ln)) return;
+    officesForFlags.push({
+      name: officeById(id)?.name ?? id,
+      lat: la,
+      lng: ln,
+    });
+  };
+  const assignedId = String(claim.assignedOffice ?? b.assignedOffice ?? "").trim();
+  pushOffice(assignedId, claim.assignedOfficeLat, claim.assignedOfficeLng);
+  for (const p of claim.route) {
+    if (String(p.type ?? "") === "non-assigned-office") {
+      pushOffice(String(p.location ?? ""), p.lat, p.lng);
+    }
+  }
+
   // Anomaly flags. Needs the employee's name and the date; skipped if either is missing.
-  const claimedKm = Number(b.claimedDistance);
+  const claimedKm = Number(claim.claimedDistance ?? b.claimedDistance);
   const flags =
-    b.name && b.date && Number.isFinite(claimedKm)
+    (claim.name ?? b.name) && (claim.date ?? b.date) && Number.isFinite(claimedKm)
       ? checkAnomalies(
           {
-            employee: String(b.name),
-            date: String(b.date),
+            employee: String(claim.name ?? b.name),
+            date: String(claim.date ?? b.date),
             claimedKm,
-            route: b.route.map((p: { address?: unknown }) => ({
+            // Pass geo fields through so nearby checks can use them when wired
+            route: claim.route.map((p: Record<string, unknown>) => ({
               address: String(p?.address ?? ""),
+              type: p?.type === undefined ? undefined : String(p.type),
+              lat: p?.lat,
+              lng: p?.lng,
+              verifiedTerminal:
+                p?.verifiedTerminal === undefined
+                  ? undefined
+                  : Boolean(p.verifiedTerminal),
             })),
+            home: {
+              lat: claim.homeAddressLat ?? b.homeAddressLat,
+              lng: claim.homeAddressLng ?? b.homeAddressLng,
+            },
+            offices: officesForFlags,
           },
           SAMPLE_HISTORY,
         )
