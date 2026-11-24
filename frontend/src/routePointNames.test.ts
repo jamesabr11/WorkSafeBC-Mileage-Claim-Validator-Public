@@ -7,6 +7,9 @@ const point = (type: RoutePoint["type"], location = ""): RoutePoint => ({
   placeId: "",
   manualEntry: false,
   manualNote: "",
+  lat: null,
+  lng: null,
+  verifiedTerminal: false,
 });
 
 describe("routePointNames", () => {
