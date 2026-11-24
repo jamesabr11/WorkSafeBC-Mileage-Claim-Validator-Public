@@ -2,8 +2,13 @@
 // A flag never rejects a claim, it only advises (per the sponsor's story).
 // All the numbers below are team placeholders, not confirmed by the sponsor.
 import Holidays from "date-holidays";
+import {
+  checkNearbyStops,
+  type NearbyFlag,
+  type OfficeGeo,
+} from "./nearbyChecks";
 export const DUPLICATE_KM_MARGIN = 5; // same trip if distances are within this many km
-export const HIGH_MILEAGE_MULTIPLIER = 1.2; // flag if more than 2x the employee's average
+export const HIGH_MILEAGE_MULTIPLIER = 1.2; // flag if more than 20% above the employee's average
 export const MIN_HISTORY_FOR_HIGH_MILEAGE = 3; // need at least this many past claims
 
 export interface ClaimRecord {
@@ -11,16 +16,16 @@ export interface ClaimRecord {
   date: string; // YYYY-MM-DD
   route: {
     address: string;
-    // Optional geo handoff for nearby checks (ignored until those checks run)
+    // Geo handoff from Places / office geocode for nearby checks
     type?: string;
     lat?: unknown;
     lng?: unknown;
     verifiedTerminal?: boolean;
   }[]; // stops in order
   claimedKm: number;
-  home?: { lat?: unknown; lng?: unknown };
-  // Offices with coords for near-office checks (filled on demand for this claim)
-  offices?: { name: string; lat?: unknown; lng?: unknown }[];
+  home?: { lat?: unknown; lng?: unknown }; // only on the claim being checked
+  // Filled on demand for offices on this claim (DB or Places lookup)
+  offices?: OfficeGeo[];
 }
 
 const bc = new Holidays("CA", "BC");
@@ -44,7 +49,9 @@ export interface Flag {
     | "possible_duplicate"
     | "high_mileage"
     | "weekend_travel"
-    | "holiday_travel";
+    | "holiday_travel"
+    | NearbyFlag["type"]
+    | "unverified_terminal";
   message: string;
 }
 
@@ -108,5 +115,20 @@ export function checkAnomalies(
       message: "This trip is on a weekend.",
     });
   }
+  flags.push(
+    ...checkNearbyStops(
+      claim.route.map((p) => ({ type: p.type ?? "", lat: p.lat, lng: p.lng })),
+      claim.home ?? {},
+      claim.offices ?? [],
+    ),
+  );
+  claim.route.forEach((p, i) => {
+    if (p.type === "terminal" && p.verifiedTerminal !== true) {
+      flags.push({
+        type: "unverified_terminal",
+        message: `Stop ${i + 1} is a travel terminal that was not picked from the airport, ferry or station list. Check that it is a real terminal.`,
+      });
+    }
+  });
   return flags;
 }

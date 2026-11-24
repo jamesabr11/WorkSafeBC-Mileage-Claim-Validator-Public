@@ -1,4 +1,4 @@
-export const TOLERANCE_KM = 2;
+export const TOLERANCE_PERCENT = 0.2; // odometer can be 20% below the shortest or above the longest route
 
 export type DistanceCheckResult =
   | { status: "ok" }
@@ -10,28 +10,21 @@ export type DistanceCheckResult =
 // route, give or take the tolerance.
 export function checkClaimedDistance(
   claimedKm: number,
-  routeKms: number[],
-  toleranceKm: number = TOLERANCE_KM,
+  expectedKm: number,
 ): DistanceCheckResult {
-  if (routeKms.length === 0) {
+  if (!Number.isFinite(expectedKm) || expectedKm <= 0) {
     return {
       status: "cannot_check",
       message: "No route distance was available to compare against.",
     };
   }
 
-  const shortest = Math.min(...routeKms);
-  const longest = Math.max(...routeKms);
-
-  if (
-    claimedKm >= shortest - toleranceKm &&
-    claimedKm <= longest + toleranceKm
-  ) {
-    return { status: "ok" };
-  }
+  const min = expectedKm * (1 - TOLERANCE_PERCENT);
+  const max = expectedKm * (1 + TOLERANCE_PERCENT);
+  if (claimedKm >= min && claimedKm <= max) return { status: "ok" };
 
   return {
     status: "outside_range",
-    message: `You entered ${claimedKm} km on the odometer. Routes for this trip are ${shortest} to ${longest} km.`,
+    message: `You entered ${claimedKm} km on the odometer. The expected distance for this trip is about ${Math.round(expectedKm * 10) / 10} km (${Math.round(min)} to ${Math.round(max)} km allowed).`,
   };
 }
