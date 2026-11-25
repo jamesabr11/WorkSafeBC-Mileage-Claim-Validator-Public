@@ -23,7 +23,6 @@ import {
 import { placesMode, selectPlace, suggestPlaces } from "./engine/googlePlaces"; // [places] added
 import { manualAddressFlags } from "./engine/manualAddressFlags"; // [places] added
 import { fillClaimOfficeCoords } from "./engine/officeGeocode";
-import { officeById } from "./validation/offices";
 import { validateClaim } from "./validation/validateClaim";
 import { checkAnomalies } from "./engine/anomalyChecks";
 
@@ -179,63 +178,8 @@ app.post("/api/validate", async (req, res) => {
         : String(claim.odometer ?? b.odometer ?? ""),
   });
 
-  // Offices that appear on this claim, with coords when resolved (for near-office checks)
-  const officesForFlags: { name: string; lat: number; lng: number }[] = [];
-  const pushOffice = (id: string, lat: unknown, lng: unknown) => {
-    const la = Number(lat);
-    const ln = Number(lng);
-    if (!id || !Number.isFinite(la) || !Number.isFinite(ln)) return;
-    if (officesForFlags.some((o) => o.lat === la && o.lng === ln)) return;
-    officesForFlags.push({
-      name: officeById(id)?.name ?? id,
-      lat: la,
-      lng: ln,
-    });
-  };
-  const assignedId = String(claim.assignedOffice ?? b.assignedOffice ?? "").trim();
-  pushOffice(assignedId, claim.assignedOfficeLat, claim.assignedOfficeLng);
-  for (const p of claim.route) {
-    if (String(p.type ?? "") === "non-assigned-office") {
-      pushOffice(String(p.location ?? ""), p.lat, p.lng);
-    }
-  }
-
-  // Anomaly flags, using the odometer distance as the claim. Needs the employee's
-  // name, the date and a distance; skipped if any is missing.
-  const claimedKm = Number(claim.odometer ?? b.odometer);
-  const hasDistance =
-    String(claim.odometer ?? b.odometer ?? "").trim() !== "" &&
-    Number.isFinite(claimedKm);
-  const flags =
-    (claim.name ?? b.name) && (claim.date ?? b.date) && hasDistance
-      ? checkAnomalies(
-          {
-            employee: String(claim.name ?? b.name),
-            date: String(claim.date ?? b.date),
-            claimedKm,
-            // Pass geo fields through so nearby checks can use them when wired
-            route: claim.route.map((p: Record<string, unknown>) => ({
-              address: String(p?.address ?? ""),
-              type: p?.type === undefined ? undefined : String(p.type),
-              lat: p?.lat,
-              lng: p?.lng,
-              verifiedTerminal:
-                p?.verifiedTerminal === undefined
-                  ? undefined
-                  : Boolean(p.verifiedTerminal),
-            })),
-            home: {
-              lat: claim.homeAddressLat ?? b.homeAddressLat,
-              lng: claim.homeAddressLng ?? b.homeAddressLng,
-            },
-            offices: officesForFlags,
-          },
-          await getClaimHistory(String(b.name)),
-        )
-      : [];
-
-  // Internal anomaly flags are reserved for Accounting.
-// Employees receive only the mileage calculation report.
+  // Anomaly flags are computed only when a claim is saved (POST /api/claims), for
+  // Accounting. Employees get just the mileage report.
   res.json(report);
 });
 
@@ -403,18 +347,18 @@ app.post("/api/claims", async (req, res) => {
     // Retrieve this employee's previous claims from PostgreSQL
     const claimHistory = await getClaimHistory(b.name);
 
-     // Check the new claim against actual saved claims
+    // Check the new claim against actual saved claims
     const anomalyFlags = checkAnomalies(
-     {
-       employee: b.name,
-       date: b.date,
-       claimedKm: odometer,
-       route: b.route.map((stop: { address: string }) => ({
-       address: stop.address,
-    })),
-  },
-  claimHistory
-);
+      {
+        employee: b.name,
+        date: b.date,
+        claimedKm: odometer,
+        route: b.route.map((stop: { address: string }) => ({
+          address: stop.address,
+        })),
+      },
+      claimHistory,
+    );
 
     const flags = [
       ...anomalyFlags,
@@ -427,7 +371,7 @@ app.post("/api/claims", async (req, res) => {
       report.totalReimbursableKm === null
     ) {
       res.status(422).json({
-       error: "Mileage calculations are incomplete.",
+        error: "Mileage calculations are incomplete.",
       });
       return;
     }
@@ -479,13 +423,14 @@ app.post("/api/claims", async (req, res) => {
       routesSource: routesMode(),
     });
 
+    // Employees get only the ID; status and flags are for Accounting (GET /api/claims)
     res.status(201).json({
-     message: "Mileage claim saved successfully.",
-     claim: {
-      claim_id: savedClaim.claim_id,
-      created_at: savedClaim.created_at,
-   },
- });
+      message: "Mileage claim saved successfully.",
+      claim: {
+        claim_id: savedClaim.claim_id,
+        created_at: savedClaim.created_at,
+      },
+    });
   } catch (error) {
     console.error("Error saving mileage claim:", error);
 

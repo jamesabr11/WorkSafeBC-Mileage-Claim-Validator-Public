@@ -247,7 +247,9 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
   // Distance driven (odometer)
   if (Number.isNaN(driven) || driven <= 0) {
     add("error", "odometer", "Please enter the distance driven shown on your odometer. It must be greater than 0 km.");
-}
+  } else if (driven > 850) {
+    add("warning", "odometer", "This distance is over 850 km. Claims this long may need additional approval.");
+  }
 
 
   points.forEach((point, i) => {
