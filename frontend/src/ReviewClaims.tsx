@@ -80,6 +80,9 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [flaggedOnly, setFlaggedOnly] = useState(true);
   const [search, setSearch] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [anomalyType, setAnomalyType] = useState("");
 
   useEffect(() => {
     listClaims()
@@ -88,13 +91,46 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
   }, []);
 
   const shown = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return (claims ?? []).filter(
-      (c) =>
-        (!flaggedOnly || c.status === "Flagged") &&
-        (!term || (c.employee_name ?? "").toLowerCase().includes(term)),
+  const term = search.trim().toLowerCase();
+
+  return (claims ?? []).filter((c) => {
+    const matchesStatus =
+      !flaggedOnly || c.status === "Flagged";
+
+    const matchesSearch =
+      !term ||
+      (c.employee_name ?? "").toLowerCase().includes(term) ||
+      String(c.claim_id).includes(term);
+
+    const matchesStartDate =
+      !startDate || c.travel_date >= startDate;
+
+    const matchesEndDate =
+      !endDate || c.travel_date <= endDate;
+
+    const matchesAnomaly =
+      !anomalyType ||
+      reviewReasons(c).some(
+        (flag) => flag.type === anomalyType,
+      );
+
+    return (
+      matchesStatus &&
+      matchesSearch &&
+      matchesStartDate &&
+      matchesEndDate &&
+      matchesAnomaly
     );
-  }, [claims, flaggedOnly, search]);
+  });
+}, [claims, flaggedOnly, search, startDate, endDate, anomalyType]);
+
+const clearFilters = () => {
+  setFlaggedOnly(false);
+  setSearch("");
+  setStartDate("");
+  setEndDate("");
+  setAnomalyType("");
+};
 
   if (error) return <p className="field-error" role="alert">{error}</p>;
   if (!claims) return <p>Loading claims…</p>;
@@ -108,26 +144,81 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
       </p>
 
       <div className="review-filters">
-        <label className="manual-entry">
-          <input
-            type="checkbox"
-            checked={flaggedOnly}
-            onChange={(e) => setFlaggedOnly(e.target.checked)}
-          />
-          Flagged only
-        </label>
-        <div>
-          <label htmlFor="claim-search">Search by employee name</label>
-          <input
-            id="claim-search"
-            type="search"
-            placeholder="Employee name"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      </div>
+  <label className="manual-entry">
+    <input
+      type="checkbox"
+      checked={flaggedOnly}
+      onChange={(e) => setFlaggedOnly(e.target.checked)}
+    />
+    Flagged only
+  </label>
 
+  <div>
+    <label htmlFor="claim-search">
+      Search claims
+    </label>
+    <input
+      id="claim-search"
+      type="search"
+      placeholder="Employee name or claim ID"
+      value={search}
+      onChange={(e) => setSearch(e.target.value)}
+    />
+  </div>
+
+  <div>
+    <label htmlFor="start-date">From date</label>
+    <input
+      id="start-date"
+      type="date"
+      value={startDate}
+      max={endDate || undefined}
+      onChange={(e) => setStartDate(e.target.value)}
+    />
+  </div>
+
+  <div>
+    <label htmlFor="end-date">To date</label>
+    <input
+      id="end-date"
+      type="date"
+      value={endDate}
+      min={startDate || undefined}
+      onChange={(e) => setEndDate(e.target.value)}
+    />
+  </div>
+
+  <div>
+    <label htmlFor="anomaly-type">Anomaly type</label>
+    <select
+      id="anomaly-type"
+      value={anomalyType}
+      onChange={(e) => setAnomalyType(e.target.value)}
+    >
+      <option value="">All anomaly types</option>
+
+      {Object.entries(FLAG_LABELS).map(([value, label]) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </select>
+  </div>
+
+  <button type="button" onClick={clearFilters}>
+    Clear filters
+  </button>
+</div>
+
+{startDate && endDate && startDate > endDate && (
+  <p className="field-error" role="alert">
+    From date cannot be after To date.
+  </p>
+)}
+
+<p className="review-summary">
+  Showing {shown.length} of {claims.length} claims.
+</p>
       {shown.length === 0 ? (
         <p>
           {claims.length === 0

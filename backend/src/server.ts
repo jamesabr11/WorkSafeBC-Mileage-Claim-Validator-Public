@@ -234,8 +234,9 @@ app.post("/api/validate", async (req, res) => {
         )
       : [];
 
-  // [places] was: res.json({ ...report, flags });
-  res.json({ ...report, flags: [...flags, ...manualAddressFlags(b)] });
+  // Internal anomaly flags are reserved for Accounting.
+// Employees receive only the mileage calculation report.
+  res.json(report);
 });
 
 // [google-routes] added: full route details (up to 3 options per leg with
@@ -426,9 +427,7 @@ app.post("/api/claims", async (req, res) => {
       report.totalReimbursableKm === null
     ) {
       res.status(422).json({
-        error: "Mileage calculations are incomplete.",
-        report,
-        flags,
+       error: "Mileage calculations are incomplete.",
       });
       return;
     }
@@ -481,9 +480,12 @@ app.post("/api/claims", async (req, res) => {
     });
 
     res.status(201).json({
-      message: "Mileage claim saved successfully.",
-      claim: savedClaim,
-    });
+     message: "Mileage claim saved successfully.",
+     claim: {
+      claim_id: savedClaim.claim_id,
+      created_at: savedClaim.created_at,
+   },
+ });
   } catch (error) {
     console.error("Error saving mileage claim:", error);
 
