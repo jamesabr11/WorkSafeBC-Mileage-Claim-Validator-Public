@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { get, useFieldArray, useForm, type UseFormRegisterReturn } from "react-hook-form";
 import {
   addressesToVerify,
@@ -7,6 +7,8 @@ import {
   pointLabel,
   resolveLocation,
   routePointNames,
+  endsAtOrigin,
+  isReturnStop,
   validateClaim,
   type ClaimFormValues,
   type Issue,
@@ -30,6 +32,7 @@ import AddressAutocomplete from "./AddressAutocomplete";
 import AddressReview, { type ReviewItem } from "./AddressReview";
 import DistanceResults from "./DistanceResults";
 import RouteMap from "./RouteMap";
+import { guardUnload } from "./unsavedWarning";
 
 type ServerState =
   | { status: "idle" }
@@ -44,6 +47,7 @@ type ServerState =
       report: ClaimReport;
       routes: TripRoutes;
       pointNames: string[]; // route points as entered, for the results
+      roundTrip: boolean;
     };
 
 function FieldIssues({ issues }: { issues: Issue[] }) {
@@ -140,10 +144,11 @@ export default function App() {
     setValue,
     getValues,
     setFocus,
-    formState: { touchedFields },
+    formState: { touchedFields, isDirty },
   } = useForm<ClaimFormValues>({
     mode: "onTouched",
     defaultValues: {
+      tripType: "one-way",
       name: "",
       homeAddress: "",
       homeAddressPlaceId: "",
@@ -159,7 +164,7 @@ export default function App() {
     },
   });
 
-  const { fields, append, remove } = useFieldArray({ control, name: "route" });
+  const { fields, append, insert, remove } = useFieldArray({ control, name: "route" });
   const count = fields.length;
 
   // Re-checked on every change, using the same rules as before
@@ -175,8 +180,37 @@ export default function App() {
       ? liveIssues.filter((issue) => issue.field === field)
       : [];
 
-  // A new stop goes below the last one
-  const addStop = () => append(emptyPoint);
+  const roundTrip = values.tripType === "round-trip";
+
+  // A new stop goes below the last one, or just above the return stop of a round trip
+  const addStop = () => (roundTrip ? insert(count - 1, emptyPoint) : append(emptyPoint));
+
+  // Round trip: adds a final stop that copies the origin (and is kept in step with it
+  // below). Clicking again removes that stop and goes back to one way.
+  const toggleRoundTrip = () => {
+    if (roundTrip) {
+      remove(count - 1);
+      setValue("tripType", "one-way", { shouldDirty: true });
+    } else {
+      append({ ...(values.route?.[0] ?? emptyPoint) });
+      setValue("tripType", "round-trip", { shouldDirty: true });
+    }
+  };
+  // Not offered when the route already returns to the origin, so there is never a
+  // second return stop, or when there is no room for one more stop
+  const routeAlreadyReturns = !roundTrip && endsAtOrigin(values);
+  const roundTripBlocked = !roundTrip && (routeAlreadyReturns || count > MAX_STOPS);
+
+  // Keep the return stop identical to the origin whenever the origin changes
+  const originKey = JSON.stringify(values.route?.[0]);
+  const returnKey = JSON.stringify(values.route?.[count - 1]);
+  useEffect(() => {
+    if (!roundTrip || count < 2 || originKey === returnKey) return;
+    const origin = JSON.parse(originKey) as Record<string, unknown>;
+    for (const [key, value] of Object.entries(origin)) {
+      setValue(`route.${count - 1}.${key}` as `route.${number}.type`, value as never);
+    }
+  }, [roundTrip, count, originKey, returnKey, setValue]);
 
   const [server, setServer] = useState<ServerState>({ status: "idle" });
   // Database submission status
@@ -188,6 +222,11 @@ export default function App() {
   } | null>(null);
 
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Unsaved work: something entered, and not (in its current form) saved as a claim
+  const hasUnsavedWork =
+    isDirty && savedClaim?.requestKey !== JSON.stringify(buildClaimRequest(values));
+  useEffect(() => guardUnload(window, hasUnsavedWork), [hasUnsavedWork]);
   const [addressesMocked, setAddressesMocked] = useState(false);
 
   // Addresses Google accepted or the employee confirmed, so they aren't sent
@@ -240,6 +279,7 @@ export default function App() {
         report,
         routes,
         pointNames: routePointNames(data),
+        roundTrip: data.tripType === "round-trip",
       });
     } catch (err) {
       setServer({ status: "error", message: (err as Error).message });
@@ -422,7 +462,21 @@ export default function App() {
               {fields.map((field, index) => {
                 const label = pointLabel(index);
                 const point = values.route?.[index] ?? emptyPoint;
-                const isFinal = count > 1 && index === count - 1;
+                const isReturn = isReturnStop(values, index);
+                const isFinal = count > 1 && index === (roundTrip ? count - 2 : count - 1);
+
+                // Round trip's last stop: a normal stop in the route, but always the origin
+                if (isReturn) {
+                  return (
+                    <fieldset key={field.id}>
+                      <legend>{label} (return to origin)</legend>
+                      <p>
+                        Returns to {routePointNames(values)[0]}, the same as Origin. This stop
+                        updates when the origin changes.
+                      </p>
+                    </fieldset>
+                  );
+                }
 
                 return (
                   <fieldset key={field.id}>
@@ -543,7 +597,7 @@ export default function App() {
                       </div>
                     )}
 
-                    {count > 2 && index > 0 && (
+                    {count > (roundTrip ? 3 : 2) && index > 0 && (
                       <button type="button" onClick={() => remove(index)}>
                         Remove {label.toLowerCase()}
                       </button>
@@ -555,15 +609,38 @@ export default function App() {
               <p>
                 <button type="button" onClick={addStop} disabled={count > MAX_STOPS}>
                   Add stop
+                </button>{" "}
+                <button type="button" onClick={toggleRoundTrip} aria-pressed={roundTrip} disabled={roundTripBlocked}>
+                  {roundTrip ? "Remove round trip" : "Round trip"}
                 </button>
+                {/* registers tripType so the form submits it */}
+                <input type="hidden" {...register("tripType")} />
                 {count > MAX_STOPS && <span className="field-warning"> You've reached the maximum of {MAX_STOPS} stops.</span>}
+                {routeAlreadyReturns && (
+                  <>
+                    <br />
+                    <span className="field-note">Your route already ends at its origin, so no return stop is needed.</span>
+                  </>
+                )}
+                {roundTrip && (
+                  <>
+                    <br />
+                    <span className="field-note">
+                      Round trip: {routePointNames(values).join(" → ")}
+                    </span>
+                  </>
+                )}
                 <FieldIssues
                   issues={submitted ? liveIssues.filter((issue) => issue.field === "route") : []}
                 />
               </p>
 
               <p>
-                <label htmlFor="odometer">Distance Driven (km):</label>
+                <label htmlFor="odometer">
+                  {values.tripType === "round-trip"
+                    ? "Distance Driven (km), total for the round trip:"
+                    : "Distance Driven (km):"}
+                </label>
                 <br />
                 <input
                   type="number"
@@ -572,6 +649,9 @@ export default function App() {
                   step="0.1"
                   placeholder="Enter the distance shown on your odometer for this trip"
                   required
+                  // Scrolling over a focused number input would change its value; blur it so
+                  // the page scrolls instead. Typing and arrow keys work as usual.
+                  onWheel={(event) => event.currentTarget.blur()}
                   {...register("odometer")}
                 />
                 <FieldIssues issues={issuesFor("odometer")} />
@@ -645,6 +725,7 @@ export default function App() {
                 report={server.report}
                 routes={server.routes}
                 pointNames={server.pointNames}
+                roundTrip={server.roundTrip}
               />
             )}
 

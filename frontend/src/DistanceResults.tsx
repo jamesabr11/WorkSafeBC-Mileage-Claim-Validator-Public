@@ -36,10 +36,12 @@ export default function DistanceResults({
   report,
   routes,
   pointNames,
+  roundTrip = false,
 }: {
   report: ClaimReport;
   routes: TripRoutes;
   pointNames: string[]; // route points as entered on the form, in trip order
+  roundTrip?: boolean; // the last point is the return to the origin
 }) {
   const check = report.distanceCheck;
   // Leg i runs from route point i to point i + 1, e.g. "Home → Surrey office".
@@ -51,6 +53,12 @@ export default function DistanceResults({
 
   return (
     <>
+      {roundTrip && pointNames.length > 1 && (
+        <p>
+          <strong>Round trip:</strong> {pointNames.join(" → ")}
+        </p>
+      )}
+
       <h3>Distance Check</h3>
       {check.status === "ok" ? (
         <p>The distance driven (odometer) matches the Google routes for this trip.</p>
@@ -85,22 +93,10 @@ export default function DistanceResults({
         </tbody>
       </table>
       <p>
-        Total driven: {km(report.totalDrivenKm)}. Total reimbursable:{" "}
+        {roundTrip ? "Total round-trip driven" : "Total driven"}: {km(report.totalDrivenKm)}.{" "}
+        {roundTrip ? "Total round-trip reimbursable" : "Total reimbursable"}:{" "}
         {km(report.totalReimbursableKm)}.
       </p>
-
-      {report.flags && report.flags.length > 0 && (
-        <>
-          <h3>Flagged for Review</h3>
-          <ul>
-            {report.flags.map((flag, i) => (
-              <li key={i} className="field-warning">
-                {flag.message}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
 
       <h3>Suggested Routes</h3>
       {routes.source === "mock" && (
