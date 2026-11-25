@@ -88,7 +88,7 @@ export function checkNearbyStops(
     if (nearest) {
       flags.push({
         type: "near_office",
-        message: `${label(i)} is only ${show(nearest.km)} from ${nearest.name}. If this was an office visit, choose that office as the location type.`,
+        message: `${label(i)} is only ${show(nearest.km)} from ${nearest.name}. The employee may have visited the office. Check that this was a separate business stop.`,
       });
     }
 
@@ -97,7 +97,7 @@ export function checkNearbyStops(
       if (km <= NEAR_HOME_KM) {
         flags.push({
           type: "near_home",
-          message: `${label(i)} is only ${show(km)} from your home address. Check that this stop was a separate business trip.`,
+          message: `${label(i)} is only ${show(km)} from their home address. Check that this stop was a separate business trip.`,
         });
       }
     }
