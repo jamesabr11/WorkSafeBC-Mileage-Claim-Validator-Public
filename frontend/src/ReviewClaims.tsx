@@ -10,24 +10,16 @@ import {
   type StoredFlag,
 } from "./api";
 import { LOCATION_TYPES } from "./validateClaim";
+import {
+  DEFAULT_FILTERS,
+  DISTANCE_CHECK_LABELS,
+  FLAG_LABELS,
+  filterClaims,
+  isDateRangeInvalid,
+  reviewReasons,
+} from "./claimFilters";
 import RouteMap from "./RouteMap";
 import { planSavedRoute } from "./routeMapPlan";
-
-const FLAG_LABELS: Record<string, string> = {
-  duplicate: "Duplicate claim",
-  possible_duplicate: "Possible duplicate",
-  high_mileage: "High mileage",
-  weekend_travel: "Weekend travel",
-  holiday_travel: "Statutory holiday",
-  manual_address: "Address entered by hand",
-  distance_check: "Distance check",
-};
-
-const DISTANCE_CHECK_LABELS: Record<string, string> = {
-  ok: "Matches the calculated distance",
-  outside_range: "Outside the expected range",
-  cannot_check: "Could not be checked",
-};
 
 const km = (value: string | null) =>
   value === null ? "—" : `${Number(value).toFixed(1)} km`;
@@ -35,24 +27,6 @@ const money = (value: string | null) =>
   value === null ? "—" : `$${Number(value).toFixed(2)}`;
 const locationLabel = (type: string) =>
   LOCATION_TYPES.find((t) => t.value === type)?.label ?? type;
-
-// Everything that made a claim "Flagged": its stored flags, plus a failed distance
-// check, which flags the claim (see savePassingClaim in backend/src/db.ts) but
-// isn't stored in the flags column.
-function reviewReasons(claim: ClaimSummary): StoredFlag[] {
-  if (claim.distance_check_status === "ok") return claim.flags;
-  const label =
-    DISTANCE_CHECK_LABELS[claim.distance_check_status] ?? claim.distance_check_status;
-  return [
-    {
-      type: "distance_check",
-      message: claim.distance_check_message
-        ? `${label}. ${claim.distance_check_message}`
-        : `${label}.`,
-    },
-    ...claim.flags,
-  ];
-}
 
 function StatusBadge({ claim }: { claim: ClaimSummary }) {
   const flagged = claim.status === "Flagged";
@@ -78,8 +52,9 @@ function FlagList({ flags }: { flags: StoredFlag[] }) {
 function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
   const [claims, setClaims] = useState<ClaimSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [flaggedOnly, setFlaggedOnly] = useState(true);
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const setFilter = <K extends keyof typeof filters>(key: K, value: (typeof filters)[K]) =>
+    setFilters((f) => ({ ...f, [key]: value }));
 
   useEffect(() => {
     listClaims()
@@ -87,14 +62,8 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
       .catch((err: Error) => setError(err.message));
   }, []);
 
-  const shown = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return (claims ?? []).filter(
-      (c) =>
-        (!flaggedOnly || c.status === "Flagged") &&
-        (!term || (c.employee_name ?? "").toLowerCase().includes(term)),
-    );
-  }, [claims, flaggedOnly, search]);
+  const shown = useMemo(() => filterClaims(claims ?? [], filters), [claims, filters]);
+  const clearFilters = () => setFilters(DEFAULT_FILTERS);
 
   if (error) return <p className="field-error" role="alert">{error}</p>;
   if (!claims) return <p>Loading claims…</p>;
@@ -111,22 +80,75 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
         <label className="manual-entry">
           <input
             type="checkbox"
-            checked={flaggedOnly}
-            onChange={(e) => setFlaggedOnly(e.target.checked)}
+            checked={filters.flaggedOnly}
+            onChange={(e) => setFilter("flaggedOnly", e.target.checked)}
           />
           Flagged only
         </label>
+
         <div>
-          <label htmlFor="claim-search">Search by employee name</label>
+          <label htmlFor="claim-search">Search claims</label>
           <input
             id="claim-search"
             type="search"
-            placeholder="Employee name"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Employee name or claim ID"
+            value={filters.search}
+            onChange={(e) => setFilter("search", e.target.value)}
           />
         </div>
+
+        <div>
+          <label htmlFor="start-date">From date</label>
+          <input
+            id="start-date"
+            type="date"
+            value={filters.startDate}
+            max={filters.endDate || undefined}
+            onChange={(e) => setFilter("startDate", e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="end-date">To date</label>
+          <input
+            id="end-date"
+            type="date"
+            value={filters.endDate}
+            min={filters.startDate || undefined}
+            onChange={(e) => setFilter("endDate", e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="anomaly-type">Anomaly type</label>
+          <select
+            id="anomaly-type"
+            value={filters.anomalyType}
+            onChange={(e) => setFilter("anomalyType", e.target.value)}
+          >
+            <option value="">All anomaly types</option>
+            {Object.entries(FLAG_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button type="button" onClick={clearFilters}>
+          Clear filters
+        </button>
       </div>
+
+      {isDateRangeInvalid(filters) && (
+        <p className="field-error" role="alert">
+          From date cannot be after To date. The date filter is not applied until this is fixed.
+        </p>
+      )}
+
+      <p className="review-summary">
+        Showing {shown.length} of {claims.length} claims.
+      </p>
 
       {shown.length === 0 ? (
         <p>

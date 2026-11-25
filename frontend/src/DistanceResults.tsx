@@ -89,19 +89,6 @@ export default function DistanceResults({
         {km(report.totalReimbursableKm)}.
       </p>
 
-      {report.flags && report.flags.length > 0 && (
-        <>
-          <h3>Flagged for Review</h3>
-          <ul>
-            {report.flags.map((flag, i) => (
-              <li key={i} className="field-warning">
-                {flag.message}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
       <h3>Suggested Routes</h3>
       {routes.source === "mock" && (
         <p className="field-warning">

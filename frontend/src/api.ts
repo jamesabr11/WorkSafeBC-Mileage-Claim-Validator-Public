@@ -314,8 +314,6 @@ export const getRoutes = (body: ClaimRequest) => post<TripRoutes>("/api/routes",
 
 export interface SavedClaim {
   claim_id: number;
-  status: "Approved" | "Flagged";
-  reimbursement_amount: string;
   created_at: string;
 }
 
