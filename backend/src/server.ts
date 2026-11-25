@@ -101,11 +101,9 @@ app.post("/api/claims/validate", (req, res) => {
 app.post("/api/addresses/validate", async (req, res) => {
   const parsed = addressValidationSchema.safeParse(req.body);
   if (!parsed.success) {
-    res
-      .status(400)
-      .json({
-        error: "Please send 1 to 10 addresses, each under 280 characters.",
-      });
+    res.status(400).json({
+      error: "Please send 1 to 10 addresses, each under 280 characters.",
+    });
     return;
   }
   res.json(
@@ -192,7 +190,9 @@ app.post("/api/validate", async (req, res) => {
       lng: ln,
     });
   };
-  const assignedId = String(claim.assignedOffice ?? b.assignedOffice ?? "").trim();
+  const assignedId = String(
+    claim.assignedOffice ?? b.assignedOffice ?? "",
+  ).trim();
   pushOffice(assignedId, claim.assignedOfficeLat, claim.assignedOfficeLng);
   for (const p of claim.route) {
     if (String(p.type ?? "") === "non-assigned-office") {
@@ -270,9 +270,7 @@ app.post("/api/routes", async (req, res) => {
   );
 });
 
-
 // DATABASE: Retrieve all claims for Accounting
-
 
 app.get("/api/claims", async (req, res) => {
   try {
@@ -290,7 +288,6 @@ app.get("/api/claims", async (req, res) => {
     });
   }
 });
-
 
 // DATABASE: Retrieve an individual claim report
 
@@ -328,7 +325,7 @@ app.get("/api/claims/:id", async (req, res) => {
 
 app.post("/api/claims", async (req, res) => {
   try {
-        const b = req.body;
+    const b = req.body;
 
     // Validate required claim information
     if (
@@ -370,7 +367,7 @@ app.post("/api/claims", async (req, res) => {
         typeof stop.type === "string" &&
         validTypes.has(stop.type) &&
         typeof stop.address === "string" &&
-        stop.address.trim().length > 0
+        stop.address.trim().length > 0,
     );
 
     // The odometer distance is the claim; there is no separate claimed distance
@@ -402,29 +399,35 @@ app.post("/api/claims", async (req, res) => {
     // Retrieve this employee's previous claims from PostgreSQL
     const claimHistory = await getClaimHistory(b.name);
 
-     // Check the new claim against actual saved claims
+    // Check the new claim against actual saved claims
+    const claim = await fillClaimOfficeCoords({ ...b, route: b.route });
     const anomalyFlags = checkAnomalies(
-     {
-       employee: b.name,
-       date: b.date,
-       claimedKm: odometer,
-       route: b.route.map((stop: { address: string }) => ({
-       address: stop.address,
-    })),
-  },
-  claimHistory
-);
+      {
+        employee: b.name,
+        date: b.date,
+        claimedKm: odometer,
+        route: claim.route.map((p: Record<string, unknown>) => ({
+          address: String(p?.address ?? ""),
+          type: String(p?.type ?? ""),
+          lat: p?.lat,
+          lng: p?.lng,
+        })),
+        home: { lat: b.homeAddressLat, lng: b.homeAddressLng },
+        offices: [
+          {
+            name: "your assigned office",
+            lat: claim.assignedOfficeLat,
+            lng: claim.assignedOfficeLng,
+          },
+        ],
+      },
+      claimHistory,
+    );
 
-    const flags = [
-      ...anomalyFlags,
-      ...manualAddressFlags(b),
-    ];
+    const flags = [...anomalyFlags, ...manualAddressFlags(b)];
 
     // Do not approve claims with incomplete route calculations
-    if (
-      report.totalDrivenKm === null ||
-      report.totalReimbursableKm === null
-    ) {
+    if (report.totalDrivenKm === null || report.totalReimbursableKm === null) {
       res.status(422).json({
         error: "Mileage calculations are incomplete.",
         report,
@@ -440,14 +443,18 @@ app.post("/api/claims", async (req, res) => {
     const legPolylines: (string | null)[] = await Promise.all(
       b.route.slice(0, -1).map(async (stop: { address: string }, i: number) => {
         try {
-          const lookup = await getRouteOptions(stop.address, b.route[i + 1].address, {
-            date: b.date,
-          });
+          const lookup = await getRouteOptions(
+            stop.address,
+            b.route[i + 1].address,
+            {
+              date: b.date,
+            },
+          );
           return lookup.options[0]?.encodedPolyline ?? null;
         } catch {
           return null;
         }
-      })
+      }),
     );
 
     // Insert claim and stops into PostgreSQL
@@ -470,7 +477,7 @@ app.post("/api/claims", async (req, res) => {
           placeId: stop.placeId,
           manualEntry: stop.manualEntry === true,
           manualNote: stop.manualNote,
-        })
+        }),
       ),
       report: {
         ...report,
@@ -511,7 +518,9 @@ const PORT = Number(process.env.PORT ?? 3001);
 // Create any missing tables first (safe to repeat; see applySchema in db.ts).
 // If the database can't be reached, start anyway: the claim pages report the error.
 applySchema()
-  .catch((err: Error) => console.error(`Database schema not applied: ${err.message}`))
+  .catch((err: Error) =>
+    console.error(`Database schema not applied: ${err.message}`),
+  )
   .finally(() =>
     app.listen(PORT, () =>
       // [google-routes] was: console.log(`Backend running on http://localhost:${PORT}`),
