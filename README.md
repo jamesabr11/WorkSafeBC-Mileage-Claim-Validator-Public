@@ -15,10 +15,11 @@ A standalone proof-of-concept web application that checks WorkSafeBC mileage cla
 9. [Database Setup](#database-setup)
 10. [Running the Application](#running-the-application)
 11. [Deploying to Cloud Run](#deploying-to-cloud-run)
-12. [API Integration and Workflow](#api-integration-and-workflow)
-13. [Testing](#testing)
-14. [Known Limitations](#known-limitations)
-15. [Open Questions for the Sponsor](#open-questions-for-the-sponsor)
+12. [Google API Integrations](#google-api-integrations)
+13. [API Integration and Workflow](#api-integration-and-workflow)
+14. [Testing](#testing)
+15. [Known Limitations](#known-limitations)
+16. [Open Questions for the Sponsor](#open-questions-for-the-sponsor)
 
 ## Project Overview
 
@@ -447,6 +448,86 @@ git pull
 | Site loads but submitting fails; logs show `Database schema not applied` or a connection error | `DATABASE_URL` is wrong. Copy the pooled string again, keep `?sslmode=require`, remove `&channel_binding=require` |
 | "Google rejected the Maps key" on the map | The site address isn't in the browser key's website list (with `/*` at the end), or Maps JavaScript API isn't enabled |
 | Addresses fail with "key not set" | One of the server key secrets is missing or empty |
+
+## Google API Integrations
+
+The app uses four Google APIs. Each has one job, its own API key, and its own on/off behaviour, so a missing key degrades one feature instead of breaking the whole app. They run in a fixed order as the employee fills in and validates a claim:
+
+```text
+Employee types an address     Employee clicks Validate          Claim is validated         Results are shown
+────────────────────────      ────────────────────────          ──────────────────         ─────────────────
+Places API (optional)    ──►  Address Validation API       ──►  Routes API            ──►  Maps JavaScript API
+suggests real addresses       checks and standardizes           calculates distances       draws the Routes
+                              hand-entered addresses            and route lines            results on a map
+```
+
+| API | Purpose | Required? | Where it runs | Key |
+| --- | --- | --- | --- | --- |
+| **Places API (New)** | Address autocomplete while typing | **Optional.** Without it, employees enter addresses by hand | Backend (`googlePlaces.ts`) | `GOOGLE_PLACES_API_KEY` |
+| **Address Validation API** | Verifies and standardizes hand-entered addresses before any distance is calculated | Needed for reliable route calculations | Backend (`googleAddressValidation.ts`) | `GOOGLE_ADDRESS_VALIDATION_API_KEY` |
+| **Routes API** | Calculates driving distances and route lines between addresses | Needed for the distance check | Backend (`googleRoutes.ts`) | `GOOGLE_MAPS_API_KEY` |
+| **Maps JavaScript API** | Displays the calculated routes on an interactive map | Optional. Display only | Browser (`mapsLoader.ts`, `RouteMap.tsx`) | `VITE_GOOGLE_MAPS_API_KEY` (hosted demo: `GOOGLE_MAPS_BROWSER_KEY`) |
+
+Backend keys never reach the browser. Only the Maps JavaScript key is exposed to the page, so restrict it by HTTP referrer (see [Environment Configuration](#environment-configuration)).
+
+### Google Places API: optional address autocomplete
+
+**Purpose:** make address entry quicker and less error-prone. As the employee types in the home, non-WorkSafeBC location, or travel terminal fields, the app suggests matching places (Canada only, favouring B.C.).
+
+* **Optional by design.** If Places is switched off, has no key, or Google can't be reached, no suggestions appear and the claim form still works: the employee ticks **I can't find this address**, types the address, and describes the location for Accounting. Nothing else in the app depends on Places.
+* **Picked suggestions are already real.** An address chosen from the dropdown is a Google place with a place ID and coordinates, so it skips Address Validation.
+* **Hand-entered addresses are not trusted yet.** Anything typed without picking a suggestion continues to Address Validation, which is why that step matters even when Places is available.
+
+Details: [Google Places (Address Suggestions)](#google-places-address-suggestions).
+
+### Google Address Validation API: reliable addresses before routing
+
+**Purpose:** make sure every address that reaches route calculation can actually be found, and is written in one standard form. Routes can only measure what it can locate, so an ambiguous or incomplete address would otherwise produce a wrong distance or none at all.
+
+When the employee clicks **Validate Mileage Claim**, each hand-entered address is checked and given a verdict:
+
+| Verdict | What happens |
+| --- | --- |
+| `ACCEPT` | The address is good. The claim continues with it as typed. |
+| `CONFIRM` | Google corrected or couldn't fully confirm part of it. The employee sees Google's standardized address and chooses **Use suggested address** or **Keep what I entered**. |
+| `FIX` | Parts of the address are missing or wrong (for example, no street number). The employee is asked to correct it in the form before continuing. |
+
+* **Corrections are suggested, never silent.** The employee always decides whether to use Google's standardized version.
+* **Skipped when unnecessary:** addresses picked from Places suggestions, WorkSafeBC offices (a fixed list), and travel terminals aren't re-checked. Approved addresses are remembered, so they aren't checked again on the next click.
+* **Addresses Google doesn't know** (worksites, rural properties, new subdivisions) are the exception: they are checked, but a `FIX` doesn't block the claim. They are flagged for Accounting with the employee's note instead.
+* **If the check can't run** (no key, or Google unreachable), the claim stops at the address step with the reason, and the employee can retry. `ADDRESS_VALIDATION_MODE=mock` skips the check for local work only and is ignored in production, so unverified addresses can't pass in a real deployment.
+
+Details: [Google Address Validation](#google-address-validation).
+
+### Google Routes API: distances for mileage validation
+
+**Purpose:** calculate the driving distance for each leg of the trip, which the app needs for two things: the reimbursable distance under the [policy rules](#travel-policy-rules), and the **distance check** that compares the employee's odometer reading with what Google calculates.
+
+* Each leg between the validated addresses is requested separately and returns up to three driving routes, with distance, average travel time, and an encoded route line.
+* The rules engine uses each leg's distance to work out the reimbursable kilometres. The odometer check compares the odometer reading with the shortest-to-longest range summed over the trip, with a 2 km tolerance.
+* Distances are traffic-unaware, because only the trip date (not a departure time) is collected. Identical requests are cached, so one pair of addresses costs one Google call.
+* If a leg has no route, that leg shows "Could not get a distance. Needs review." and the odometer check is skipped. Without a key, mock mode returns fixed distances and no route lines.
+
+Details: [Google Routes (Distances)](#google-routes-distances).
+
+### Google Maps JavaScript API: route map
+
+**Purpose:** show the employee the route their claim was checked against, so a wrong stop or an unexpected detour is easy to spot.
+
+* The map draws each leg's route line and numbered markers (A, 1, 2 … B) in trip order, fitted to the view.
+* It **reuses the route lines returned by the Routes API**. No extra route is requested, so the map always shows exactly the distances used in the check.
+* It is display only. If the key is missing or rejected, in mock mode, or if any leg has no route line, the map is replaced by a short note and everything else keeps working.
+
+Details: [Route Map (Google Maps JavaScript API)](#route-map-google-maps-javascript-api).
+
+### How the APIs work together
+
+1. **Places** helps the employee enter real addresses. It is a convenience, not a requirement.
+2. **Address Validation** is the quality gate. Whether an address was suggested, typed, or corrected, it ends up in a form Google can locate, so the next step gets dependable input.
+3. **Routes** turns those validated addresses into distances and route lines. The rules engine and the odometer check both use these results.
+4. **Maps JavaScript API** draws the same Routes results, so what the employee sees on the map is exactly what was validated.
+
+Because each API has its own key, restrict each key in Google Cloud to its single API, and set a daily quota cap on each to avoid unexpected charges. With no keys at all, the app still runs in mock mode, with the limits listed in [Environment Configuration](#environment-configuration).
 
 ## API Integration and Workflow
 

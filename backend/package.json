@@ -5,7 +5,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/departureTime.test.ts tests/tripRoutes.test.ts tests/googleRoutes.test.ts tests/addressValidation.test.ts tests/googlePlaces.test.ts tests/manualAddressFlags.test.ts tests/examples.test.ts tests/ruleEngine.test.ts tests/ruleCoverage.test.ts tests/distanceCheck.test.ts tests/anomalyChecks.test.ts tests/sitePassword.test.ts tests/employeeReport.test.ts && npx vitest run tests/validateClaim.test.ts"
+    "test": "tsx --test tests/departureTime.test.ts tests/tripRoutes.test.ts tests/googleRoutes.test.ts tests/addressValidation.test.ts tests/googlePlaces.test.ts tests/manualAddressFlags.test.ts tests/examples.test.ts tests/ruleEngine.test.ts tests/ruleCoverage.test.ts tests/distanceCheck.test.ts tests/anomalyChecks.test.ts tests/sitePassword.test.ts tests/employeeReport.test.ts tests/roundTrip.test.ts && npx vitest run tests/validateClaim.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",
