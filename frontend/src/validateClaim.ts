@@ -36,7 +36,13 @@ export interface RoutePoint {
   verifiedTerminal: boolean; // true for verified airport / ferry / transit
 }
 
+// One Way: the route as entered. Round Trip: the last stop is the return to the
+// origin (for example Home -> Office -> Home). The form adds that stop itself and
+// keeps it identical to the origin; to the server it is an ordinary stop.
+export type TripType = "one-way" | "round-trip";
+
 export interface ClaimFormValues {
+  tripType: TripType;
   name: string;
   homeAddress: string;
   homeAddressPlaceId: string;
@@ -68,6 +74,26 @@ export interface Issue {
 }
 
 export const MAX_STOPS = 8; // # of stops after origin
+
+// True for the automatic return stop of a round trip (always the last stop)
+export function isReturnStop(
+  claim: Pick<ClaimFormValues, "tripType" | "route">,
+  index: number
+): boolean {
+  return claim.tripType === "round-trip" && index > 0 && index === claim.route.length - 1;
+}
+
+// Does the route already end where it starts? (Then a round trip must not add
+// a second return stop.)
+export function endsAtOrigin(
+  claim: Pick<ClaimFormValues, "route" | "homeAddress" | "assignedOffice">
+): boolean {
+  const { route } = claim;
+  if (route.length < 2) return false;
+  const first = resolveLocation(route[0], claim).toLowerCase();
+  const last = resolveLocation(route[route.length - 1], claim).toLowerCase();
+  return first !== "" && first === last;
+}
 
 // "Origin", "Stop 1", ...
 export function pointLabel(index: number): string {
@@ -197,7 +223,7 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
   const assignedOffice = claim.assignedOffice.trim();
   const purpose = claim.purpose.trim();
   const points = claim.route ?? [];
-  const driven = parseFloat(claim.odometer)
+  const driven = parseFloat(claim.odometer);
 
   // --------------------------------------------------------------
   // Warning / Error Messages
@@ -244,6 +270,11 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
     add("error", "route", "A trip needs at least two stops: where it starts and where it goes.");
   }
 
+  // A round trip needs somewhere to go before the return to the origin
+  if (claim.tripType === "round-trip" && points.length === 2) {
+    add("error", "route", "A round trip needs a destination. Add a stop between the origin and the return.");
+  }
+
   // Distance driven (odometer)
   if (Number.isNaN(driven) || driven <= 0) {
     add("error", "odometer", "Please enter the distance driven shown on your odometer. It must be greater than 0 km.");
@@ -252,8 +283,29 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
   }
 
 
+  // Two neighbouring stops can't be the same location
+  const checkNeighbour = (i: number) => {
+    const here = resolveLocation(points[i], claim).toLowerCase();
+    const before = resolveLocation(points[i - 1], claim).toLowerCase();
+    if (here && before && here === before) {
+      add(
+        "error",
+        `route.${i}.type`,
+        "These two are the same location. Please check both entries.",
+        `${pointLabel(i - 1)} to ${pointLabel(i)}`
+      );
+    }
+  };
+
   points.forEach((point, i) => {
     const label = pointLabel(i);
+
+    // The return stop is a copy of the origin, which is checked as the origin.
+    // Only make sure the stop before it isn't the origin too.
+    if (isReturnStop(claim, i)) {
+      checkNeighbour(i);
+      return;
+    }
 
     if (!point.type) {
       add("error", `route.${i}.type`, "Please select the location type.", label);
@@ -299,19 +351,7 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
       );
     }
 
-    // Two neighbouring stops can't be the same location
-    if (i > 0) {
-      const here = resolveLocation(point, claim).toLowerCase();
-      const before = resolveLocation(points[i - 1], claim).toLowerCase();
-      if (here && before && here === before) {
-        add(
-          "error",
-          `route.${i}.type`,
-          "These two are the same location. Please check both entries.",
-          `${pointLabel(i - 1)} to ${label}`
-        );
-      }
-    }
+    if (i > 0) checkNeighbour(i);
   });
 
   return issues;

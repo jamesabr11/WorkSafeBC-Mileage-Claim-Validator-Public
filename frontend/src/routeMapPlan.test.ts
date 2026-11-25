@@ -52,6 +52,7 @@ describe("planSavedRoute", () => {
     const plan = planSavedRoute([stop("H", "p1"), stop("S1", "p2"), stop("O", null)]);
     expect(plan).toEqual({
       paths: ["p1", "p2"],
+      returnFrom: null,
       stops: [
         { label: "A", address: "H" },
         { label: "1", address: "S1" },
@@ -67,5 +68,21 @@ describe("planSavedRoute", () => {
   it("returns null with fewer than two stops", () => {
     expect(planSavedRoute([stop("H", null)])).toBeNull();
     expect(planSavedRoute([])).toBeNull();
+  });
+});
+
+describe("round trip map", () => {
+  it("marks the last leg as the way back and drops the closing marker", () => {
+    const plan = planMap(trip([leg("Home", "Office", "p1"), leg("Office", "home ", "p2")]));
+    expect(plan?.returnFrom).toBe(1);
+    expect(plan?.stops).toEqual([
+      { label: "A", address: "Home" },
+      { label: "B", address: "Office" },
+    ]);
+  });
+
+  it("leaves a one-way trip alone, and updates when the return is removed", () => {
+    expect(planMap(trip([leg("H", "S1", "p1"), leg("S1", "O", "p2")]))?.returnFrom).toBeNull();
+    expect(planMap(trip([leg("H", "O", "p1")]))?.returnFrom).toBeNull();
   });
 });

@@ -7,7 +7,8 @@ export interface MapStop {
 
 export interface MapPlan {
   paths: string[]; // one encoded polyline per leg, in trip order
-  stops: MapStop[]; // paths.length + 1 entries, in trip order
+  stops: MapStop[]; // paths.length + 1 entries, in trip order (one fewer when the trip returns)
+  returnFrom: number | null; // index of the first path of the way back, null on a one-way trip
 }
 
 // What to draw: each leg's default route (options[0]), the one the claim is
@@ -22,7 +23,19 @@ export function planMap(routes: TripRoutes): MapPlan | null {
     paths.push(line);
   }
   const addresses = [legs[0].from.address, ...legs.map((l) => l.to.address)];
-  return { paths, stops: labelStops(addresses) };
+  return buildPlan(paths, addresses);
+}
+
+// A trip that ends where it began (a round trip) draws its last leg as the way
+// back and drops the closing marker, which would sit on top of A.
+function buildPlan(paths: string[], addresses: string[]): MapPlan {
+  const norm = (a: string) => a.trim().toLowerCase();
+  const returns = paths.length >= 2 && norm(addresses[0]) === norm(addresses[addresses.length - 1]);
+  return {
+    paths,
+    stops: labelStops(returns ? addresses.slice(0, -1) : addresses),
+    returnFrom: returns ? paths.length - 1 : null,
+  };
 }
 
 function labelStops(addresses: string[]): MapStop[] {
@@ -45,5 +58,5 @@ export function planSavedRoute(
     if (!stop.leg_polyline) return null;
     paths.push(stop.leg_polyline);
   }
-  return { paths, stops: labelStops(stops.map((s) => s.location)) };
+  return buildPlan(paths, stops.map((s) => s.location));
 }
