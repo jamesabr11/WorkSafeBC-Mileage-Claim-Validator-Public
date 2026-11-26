@@ -91,10 +91,11 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
           <input
             id="claim-search"
             type="search"
-            placeholder="Employee name or claim ID"
+            aria-describedby="claim-search-help"
             value={filters.search}
             onChange={(e) => setFilter("search", e.target.value)}
           />
+          <small id="claim-search-help" className="field-help">Employee name or claim ID.</small>
         </div>
 
         <div>
@@ -135,7 +136,7 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
           </select>
         </div>
 
-        <button type="button" onClick={clearFilters}>
+        <button type="button" className="link-button" onClick={clearFilters}>
           Clear filters
         </button>
       </div>
@@ -237,7 +238,7 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
       )}
 
       <fieldset>
-        <legend>Employee Information</legend>
+        <legend>Employee information</legend>
         <dl className="claim-fields">
           <dt>Employee name</dt>
           <dd>{claim.employee_name ?? "—"}</dd>
@@ -247,7 +248,7 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
       </fieldset>
 
       <fieldset>
-        <legend>Trip Details</legend>
+        <legend>Trip details</legend>
         <dl className="claim-fields">
           <dt>Travel date</dt>
           <dd>{claim.travel_date}</dd>
@@ -341,7 +342,7 @@ export default function ReviewClaims({
   return (
     <main>
       <section>
-        <h2>Review Claims</h2>
+        <h2>Review claims</h2>
         {claimId === null ? (
           <ClaimList onOpen={(id) => onNavigate(`#review/${id}`)} />
         ) : (

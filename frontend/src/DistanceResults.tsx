@@ -59,7 +59,7 @@ export default function DistanceResults({
         </p>
       )}
 
-      <h3>Distance Check</h3>
+      <h3>Distance check</h3>
       {check.status === "ok" ? (
         <p>The distance driven (odometer) matches the Google routes for this trip.</p>
       ) : (
@@ -98,7 +98,7 @@ export default function DistanceResults({
         {km(report.totalReimbursableKm)}.
       </p>
 
-      <h3>Suggested Routes</h3>
+      <h3>Suggested routes</h3>
       {routes.source === "mock" && (
         <p className="field-warning">
           These are sample routes. The server isn't connected to Google.

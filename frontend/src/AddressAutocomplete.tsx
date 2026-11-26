@@ -14,11 +14,15 @@ const DEBOUNCE_MS = 300;
 // click lands, so the list stays open briefly after the field loses focus
 const CLOSE_DELAY_MS = 200;
 const NOT_SPECIFIC =
-  "Google only knows the street or area, not this exact address. Check the street number, or tick \"I can't find this address\".";
+  "Google recognizes the street or area, but not this exact address. Check the street number, or select \"I can't find this address\".";
 
 interface Props {
   id: string;
-  placeholder: string;
+  // Guideline: no default text inside fields, so hints go in helper text instead
+  placeholder?: string;
+  describedBy?: string; // ids of the helper text and messages under the field
+  invalid?: boolean; // the field has an error
+  required?: boolean;
   kind: PlaceKind;
   registration: UseFormRegisterReturn;
   suggest: boolean; // false while the employee is entering the address by hand
@@ -32,6 +36,9 @@ interface Props {
 export default function AddressAutocomplete({
   id,
   placeholder,
+  describedBy,
+  invalid,
+  required,
   kind,
   registration,
   suggest,
@@ -144,6 +151,9 @@ export default function AddressAutocomplete({
         type="text"
         id={ id }
         placeholder={ placeholder }
+        aria-describedby={ describedBy }
+        aria-invalid={ invalid || undefined }
+        required={ required }
         autoComplete="off"
         role="combobox"
         aria-autocomplete="list"

@@ -196,13 +196,13 @@ function checkAddressSource(
   if (!text.trim()) return;
   if (source.manualEntry) {
     if (!source.manualNote.trim()) {
-      add("error", fields.note, "Please describe where this is so Accounting can check it.", where);
+      add("error", fields.note, "Describe this location so Accounting can verify it.", where);
     }
   } else if (!source.placeId) {
     add(
       "error",
       fields.address,
-      "Please choose this address from the suggestions, or tick \"I can't find this address\".",
+      "Select the address from the list. If it isn't listed, check \"I can't find this address\" and describe the location.",
       where
     );
   }
@@ -267,7 +267,7 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
 
   // Route: an ordered list of stops
   if (points.length < 2) {
-    add("error", "route", "A trip needs at least two stops: where it starts and where it goes.");
+    add("error", "route", "Add at least two stops: where the trip starts and where it ends.");
   }
 
   // A round trip needs somewhere to go before the return to the origin
@@ -291,7 +291,7 @@ export function validateClaim(claim: ClaimFormValues): Issue[] {
       add(
         "error",
         `route.${i}.type`,
-        "These two are the same location. Please check both entries.",
+        "These two stops are the same location. Please check both entries.",
         `${pointLabel(i - 1)} to ${pointLabel(i)}`
       );
     }
