@@ -122,20 +122,22 @@ header h1 {
     gap: 4px;
 }
 
+/* Current page is a filled button, the other page a link, so it's clear where you are */
 .page-tabs a {
-    padding: 8px 14px;
-    border-bottom: 3px solid transparent;
-    color: var(--wsbc-body);
+    padding: 10px 18px;
+    border-radius: 8px;
+    color: var(--wsbc-mountain-blue);
     font-weight: 700;
     text-decoration: none;
 }
 
 .page-tabs a:hover {
-    background-color: var(--wsbc-ash);
+    background-color: var(--wsbc-pale-blue);
 }
 
 .page-tabs a[aria-current="page"] {
-    border-bottom-color: var(--wsbc-orange);
+    background-color: var(--wsbc-mountain-blue); /* same blue as the solid buttons */
+    color: var(--wsbc-white);
 }
 
 .page-tabs a:focus-visible {
@@ -586,20 +588,84 @@ fieldset fieldset {
 }
 
 .review-filters {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    align-items: end;
+    gap: 18px 24px;
+    margin-bottom: 24px;
+    padding: 20px 24px;
+    border: 1px solid var(--wsbc-silver);
+    border-radius: 6px;
+    background-color: #faf9f9;
+}
+
+.review-filters input[type="date"] {
+    max-width: none;
+}
+
+/* Every box in the filter panel is exactly the same height */
+.review-filters input:not([type="checkbox"]),
+.review-filters select {
+    height: 44px;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.filter-clear .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+/* Checkbox and button sit in a box the same height as the inputs, so the row lines up */
+.filter-inline {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 12px 32px;
-    margin-bottom: 20px;
+    align-items: center;
+    min-height: 44px;
 }
 
-.review-filters > div {
-    flex: 1 1 260px;
-    max-width: 360px;
+.review-filters .filter-check {
+    margin: 0;
+    color: var(--wsbc-body);
+    font-size: 0.95rem;
+    font-weight: 700;
 }
 
-.review-filters .manual-entry {
-    margin: 0 0 12px;
+.filter-clear {
+    justify-content: flex-end;
+}
+
+@media (max-width: 760px) {
+    .review-filters {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .filter-search {
+        grid-column: 1 / -1;
+    }
+
+    .filter-clear {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 480px) {
+    .review-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .filter-clear {
+        justify-content: stretch;
+    }
+
+    .filter-clear .btn {
+        width: 100%;
+    }
 }
 
 .table-scroll {
