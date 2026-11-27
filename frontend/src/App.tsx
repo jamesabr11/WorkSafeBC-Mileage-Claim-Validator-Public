@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { get, useFieldArray, useForm, type UseFormRegisterReturn } from "react-hook-form";
 import {
   addressesToVerify,
@@ -84,15 +84,6 @@ function describe(id: string, issues: Issue[], hasHelp = false) {
   };
 }
 
-// Helper text under a field (guideline: hints go here, not inside the field)
-function Help({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <small id={helpId(id)} className="field-help">
-      {children}
-    </small>
-  );
-}
-
 // Required-field marker. The field itself also has `required`, which screen readers announce.
 function Req() {
   return <span className="required" aria-hidden="true"> *</span>;
@@ -169,10 +160,10 @@ function AddressSource({
             id={`${id}-note`}
             rows={2}
             required
-            {...describe(`${id}-note`, noteIssues, true)}
+            placeholder="e.g. Logging block 4, km 23 on the forest service road"
+            {...describe(`${id}-note`, noteIssues)}
             {...manualNote}
           />
-          <Help id={`${id}-note`}>For example, logging block 4, km 23 on the forest service road.</Help>
           <FieldIssues issues={noteIssues} id={msgId(`${id}-note`)} />
         </span>
       )}
@@ -504,6 +495,7 @@ export default function App() {
                   type="text"
                   id="name"
                   autoComplete="name"
+                  placeholder="e.g. Jane Smith"
                   {...describe("name", issuesFor("name"))}
                   {...register("name")}
                 />
@@ -514,6 +506,7 @@ export default function App() {
                 <label htmlFor="home-address">Home address</label>
                 <AddressAutocomplete
                   id="home-address"
+                  placeholder="e.g. 123 Main St, Vancouver"
                   describedBy={describe("home-address", issuesFor("homeAddress"))["aria-describedby"]}
                   invalid={describe("home-address", issuesFor("homeAddress"))["aria-invalid"]}
                   kind="address"
@@ -590,10 +583,10 @@ export default function App() {
                   type="text"
                   id="purpose"
                   required
-                  {...describe("purpose", issuesFor("purpose"), true)}
+                  placeholder="e.g. Site inspection"
+                  {...describe("purpose", issuesFor("purpose"))}
                   {...register("purpose")}
                 />
-                <Help id="purpose">For example, site inspection.</Help>
                 <FieldIssues issues={issuesFor("purpose")} id={msgId("purpose")} />
               </p>
             </fieldset>
@@ -720,8 +713,13 @@ export default function App() {
                         <AddressAutocomplete
                           id={`location-${index}`}
                           required
+                          placeholder={
+                            point.type === "terminal"
+                              ? "e.g. Vancouver International Airport"
+                              : "e.g. 456 Oak St, Burnaby"
+                          }
                           describedBy={
-                            describe(`location-${index}`, issuesFor(`route.${index}.location`), point.type === "terminal")["aria-describedby"]
+                            describe(`location-${index}`, issuesFor(`route.${index}.location`))["aria-describedby"]
                           }
                           invalid={describe(`location-${index}`, issuesFor(`route.${index}.location`))["aria-invalid"]}
                           kind={point.type === "terminal" ? "terminal" : "address"}
@@ -747,9 +745,6 @@ export default function App() {
                             setValue(`route.${index}.verifiedTerminal`, false);
                           }}
                         />
-                        {point.type === "terminal" && (
-                          <Help id={`location-${index}`}>For example, Vancouver International Airport.</Help>
-                        )}
                         <FieldIssues issues={issuesFor(`route.${index}.location`)} id={msgId(`location-${index}`)} />
                         <AddressSource
                           id={`location-${index}`}
@@ -823,7 +818,8 @@ export default function App() {
                     autoComplete="off"
                     id="odometer"
                     required
-                    {...describe("odometer", issuesFor("odometer"), true)}
+                    placeholder="e.g. 42.5"
+                    {...describe("odometer", issuesFor("odometer"))}
                     {...odometerField}
                     onChange={(event) => {
                       event.target.value = cleanKm(event.target.value);
@@ -832,9 +828,6 @@ export default function App() {
                   />
                   <span className="input-unit" aria-hidden="true">km</span>
                 </span>
-                <Help id="odometer">
-                  From your odometer. For example, 42.5.
-                </Help>
                 <FieldIssues issues={issuesFor("odometer")} id={msgId("odometer")} />
               </p>
             </fieldset>

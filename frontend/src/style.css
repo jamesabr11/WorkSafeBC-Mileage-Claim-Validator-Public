@@ -238,10 +238,17 @@ input[type="date"] {
     max-width: 260px;
 }
 
+/* wsbc.css centres placeholder text; keep examples where the typing starts */
 input::placeholder,
 textarea::placeholder {
     color: var(--wsbc-warm-grey);
     opacity: 1;
+    text-align: left;
+}
+
+/* The km field is right-aligned like a number, so its example is too */
+.input-with-unit input::placeholder {
+    text-align: right;
 }
 
 input:hover,

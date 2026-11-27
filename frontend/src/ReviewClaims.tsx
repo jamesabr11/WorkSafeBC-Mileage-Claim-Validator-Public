@@ -91,11 +91,10 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
           <input
             id="claim-search"
             type="search"
-            aria-describedby="claim-search-help"
+            placeholder="Employee name or claim ID"
             value={filters.search}
             onChange={(e) => setFilter("search", e.target.value)}
           />
-          <small id="claim-search-help" className="field-help">Employee name or claim ID.</small>
         </div>
 
         <div>
