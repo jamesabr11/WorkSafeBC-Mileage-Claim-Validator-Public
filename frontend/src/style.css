@@ -106,10 +106,12 @@ header {
     width: 44px;
     height: 44px;
     flex-shrink: 0;
+    margin: 0; /* wsbc.css adds margin-top: 8px to header images */
 }
 
 header h1 {
     margin: 0;
+    padding: 0; /* wsbc.css adds padding-bottom: 15px to h1 */
     color: var(--wsbc-body);
     font-size: 1.7rem;
     line-height: 1.2;
@@ -269,8 +271,20 @@ form > section p {
     margin-bottom: 16px;
 }
 
-/* Buttons: colours and shape come from wsbc.css (btn-blue, btn-outline-*).
-   Only a visible keyboard focus and icon spacing are added here. */
+/* Buttons: colours and shape come from wsbc.css (btn-blue, btn-outline-blue).
+   btn-outline-grey isn't used: wsbc.css draws it as a disabled button.
+   Small buttons get the same rounded shape as btn-md so they all match. */
+.btn-sm {
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 0.875rem;
+    line-height: 1.3;
+}
+
+.back-button {
+    margin-bottom: 20px;
+}
+
 .btn:focus-visible {
     outline: 3px solid var(--wsbc-mountain-blue);
     outline-offset: 2px;

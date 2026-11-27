@@ -630,7 +630,7 @@ export default function App() {
                       <div className="stop-actions">
                         <button
                           type="button"
-                          className="btn btn-outline-grey btn-sm"
+                          className="btn btn-outline-blue btn-sm"
                           onClick={() => remove(index)}
                         >
                           <i className="fa fa-trash-o" aria-hidden="true"></i> Remove {label.toLowerCase()}

@@ -136,8 +136,8 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
           </select>
         </div>
 
-        <button type="button" className="link-button" onClick={clearFilters}>
-          Clear filters
+        <button type="button" className="btn btn-outline-blue btn-sm" onClick={clearFilters}>
+          <i className="fa fa-times" aria-hidden="true"></i> Clear filters
         </button>
       </div>
 
@@ -213,8 +213,8 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
   const savedPlan = useMemo(() => (claim ? planSavedRoute(claim.stops) : null), [claim]);
 
   const back = (
-    <button type="button" className="link-button" onClick={onBack}>
-      ← Back to all claims
+    <button type="button" className="btn btn-outline-blue btn-sm back-button" onClick={onBack}>
+      <i className="fa fa-arrow-left" aria-hidden="true"></i> Back to all claims
     </button>
   );
 

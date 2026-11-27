@@ -49,7 +49,7 @@ export default function AddressReview({ items, onUseSuggested, onKeepEntered, on
                     <i className="fa fa-check" aria-hidden="true"></i> Use suggested address
                   </button>
                 )}
-                <button type="button" className="btn btn-outline-grey btn-sm" onClick={ () => onKeepEntered(item) }>
+                <button type="button" className="btn btn-outline-blue btn-sm" onClick={ () => onKeepEntered(item) }>
                   Keep what I entered
                 </button>
               </p>
@@ -67,7 +67,7 @@ export default function AddressReview({ items, onUseSuggested, onKeepEntered, on
       ))}
 
       <p>
-        <button type="button" className="btn btn-outline-grey btn-md" onClick={ onBackToForm }>
+        <button type="button" className="btn btn-outline-blue btn-md" onClick={ onBackToForm }>
           <i className="fa fa-arrow-left" aria-hidden="true"></i> Back to form
         </button>
       </p>
