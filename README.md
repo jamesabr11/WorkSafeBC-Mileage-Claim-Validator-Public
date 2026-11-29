@@ -582,7 +582,7 @@ Details: [Google Address Validation](#google-address-validation).
 **Purpose:** calculate the driving distance for each leg of the trip, which the app needs for two things: the reimbursable distance under the [policy rules](#travel-policy-rules), and the **distance check** that compares the employee's odometer reading with what Google calculates.
 
 - Each leg between the validated addresses is requested separately and returns up to three driving routes, with distance, average travel time, and an encoded route line.
-- A leg's distance is the average of its routes. Home-to-assigned-office distance, which the rules need, uses the default (first) route.
+- A leg's distance is the average of its routes. The distances the rules compare against (home to assigned office, and assigned office to the stop) are averaged the same way.
 - Ferry distance is excluded from distance driven: a route's ferry crossing is subtracted, and the leg report notes it. The app does not flag ferry crossings.
 - Distances are traffic-unaware, because only the trip date (not a departure time) is collected. Identical requests are cached in memory, so one pair of addresses costs one Google call.
 - If a leg has no route, that leg shows "Could not get a distance for this leg. Needs review." and the distance check is skipped. Without a key, mock mode returns fixed distances and no route lines.

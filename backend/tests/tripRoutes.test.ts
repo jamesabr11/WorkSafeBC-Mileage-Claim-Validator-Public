@@ -82,7 +82,7 @@ test("rules engine gives the same results as with the original stub (mock mode)"
     odometer: "19",
   });
   assert.equal(report.legs[0].drivenKm, 20);
-  assert.equal(report.legs[0].km, 19);
+  assert.equal(report.legs[0].km, 20);
   assert.equal(report.totalDrivenKm, 20);
   assert.deepEqual(report.distanceCheck, { status: "ok" });
 });

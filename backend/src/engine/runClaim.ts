@@ -57,9 +57,13 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
   const { route, homeAddress, assignedOfficeAddress } = input;
   const tripDate = { date: input.date }; // [google-routes] date only; no departure times
   // [google-routes] was: getRouteKms(homeAddress, assignedOfficeAddress)[0];
-  const homeToAssigned = (
-    await getRouteKms(homeAddress, assignedOfficeAddress, tripDate)
-  )[0];
+  const homeRoutes = await getRouteKms(
+    homeAddress,
+    assignedOfficeAddress,
+    tripDate,
+  );
+  const homeToAssigned =
+    homeRoutes.length > 0 ? round(avg(homeRoutes)) : homeRoutes[0];
 
   const legs: LegReport[] = [];
   const shortest: number[] = [];
@@ -91,9 +95,13 @@ export async function runClaim(input: ClaimInput): Promise<ClaimReport> {
     const ferryKm = routes[0].ferryKm;
     // [google-routes] was: getRouteKms(assignedOfficeAddress, b.address)[0];
     const locationAddress = to === "home" ? a.address : b.address;
-    const officeToLocationKm = (
-      await getRouteKms(assignedOfficeAddress, locationAddress, tripDate)
-    )[0];
+    const officeRoutes = await getRouteKms(
+      assignedOfficeAddress,
+      locationAddress,
+      tripDate,
+    );
+    const officeToLocationKm =
+      officeRoutes.length > 0 ? round(avg(officeRoutes)) : officeRoutes[0];
     const result: LegResult = calculateLeg(
       { from, to, legKm, officeToLocationKm },
       homeToAssigned,
