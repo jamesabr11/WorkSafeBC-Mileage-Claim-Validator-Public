@@ -246,10 +246,21 @@ textarea::placeholder {
     color: var(--wsbc-warm-grey);
     opacity: 1;
     text-align: left;
+    letter-spacing: normal;
+    font-size: inherit; /* wsbc.css shrinks placeholders to 14.5px */
+}
+
+input:placeholder-shown,
+textarea:placeholder-shown {
+    text-align: left;
 }
 
 /* The km field is right-aligned like a number, so its example is too */
 .input-with-unit input::placeholder {
+    text-align: right;
+}
+
+.input-with-unit input:placeholder-shown {
     text-align: right;
 }
 
