@@ -76,17 +76,9 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
         {claims.length} saved {claims.length === 1 ? "claim" : "claims"}, {flaggedCount} flagged.
       </p>
 
+      {/* Two even rows: search + dates, then anomaly type, flagged only and clear */}
       <div className="review-filters">
-        <label className="manual-entry">
-          <input
-            type="checkbox"
-            checked={filters.flaggedOnly}
-            onChange={(e) => setFilter("flaggedOnly", e.target.checked)}
-          />
-          Flagged only
-        </label>
-
-        <div>
+        <div className="filter-search">
           <label htmlFor="claim-search">Search claims</label>
           <input
             id="claim-search"
@@ -135,9 +127,22 @@ function ClaimList({ onOpen }: { onOpen: (id: number) => void }) {
           </select>
         </div>
 
-        <button type="button" onClick={clearFilters}>
-          Clear filters
-        </button>
+        <div className="filter-inline">
+          <label className="manual-entry filter-check">
+            <input
+              type="checkbox"
+              checked={filters.flaggedOnly}
+              onChange={(e) => setFilter("flaggedOnly", e.target.checked)}
+            />
+            Flagged only
+          </label>
+        </div>
+
+        <div className="filter-inline filter-clear">
+          <button type="button" className="btn btn-outline-blue btn-md" onClick={clearFilters}>
+            <i className="fa fa-times" aria-hidden="true"></i> Clear filters
+          </button>
+        </div>
       </div>
 
       {isDateRangeInvalid(filters) && (
@@ -212,8 +217,8 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
   const savedPlan = useMemo(() => (claim ? planSavedRoute(claim.stops) : null), [claim]);
 
   const back = (
-    <button type="button" className="link-button" onClick={onBack}>
-      ← Back to all claims
+    <button type="button" className="btn btn-outline-blue btn-sm back-button" onClick={onBack}>
+      <i className="fa fa-arrow-left" aria-hidden="true"></i> Back to all claims
     </button>
   );
 
@@ -237,7 +242,7 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
       )}
 
       <fieldset>
-        <legend>Employee Information</legend>
+        <legend>Employee information</legend>
         <dl className="claim-fields">
           <dt>Employee name</dt>
           <dd>{claim.employee_name ?? "—"}</dd>
@@ -247,7 +252,7 @@ function ClaimView({ id, onBack }: { id: number; onBack: () => void }) {
       </fieldset>
 
       <fieldset>
-        <legend>Trip Details</legend>
+        <legend>Trip details</legend>
         <dl className="claim-fields">
           <dt>Travel date</dt>
           <dd>{claim.travel_date}</dd>
@@ -341,7 +346,7 @@ export default function ReviewClaims({
   return (
     <main>
       <section>
-        <h2>Review Claims</h2>
+        <h2>Review claims</h2>
         {claimId === null ? (
           <ClaimList onOpen={(id) => onNavigate(`#review/${id}`)} />
         ) : (

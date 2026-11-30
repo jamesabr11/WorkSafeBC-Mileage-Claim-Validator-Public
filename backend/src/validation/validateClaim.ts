@@ -57,14 +57,14 @@ function checkAddressSource(
       errors.push({
         level: "error",
         field: fields.note,
-        message: `${label}: Please describe where this is so Accounting can check it.`,
+        message: `${label}: Describe this location so Accounting can verify it.`,
       });
     }
   } else if (!source.placeId?.trim()) {
     errors.push({
       level: "error",
       field: fields.address,
-      message: `${label}: Please choose this address from the suggestions, or tick "I can't find this address" and describe the location.`,
+      message: `${label}: Select the address from the list. If it isn't listed, check "I can't find this address" and describe the location.`,
     });
   }
 }
@@ -156,7 +156,7 @@ export function validateClaim(claim: Claim): ValidationResult {
       level: "error",
       field: "route",
       message:
-        "A trip needs at least two stops: where it starts and where it goes.",
+        "Add at least two stops: where the trip starts and where it ends.",
     });
   }
 

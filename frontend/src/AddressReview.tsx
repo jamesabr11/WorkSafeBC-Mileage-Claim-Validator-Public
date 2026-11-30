@@ -13,13 +13,22 @@ interface Props {
 export default function AddressReview({ items, onUseSuggested, onKeepEntered, onBackToForm }: Props) {
   return (
     <>
-      <h3>Review Your Addresses</h3>
-      <p>Your distances will be checked once these addresses are sorted out. Everything you entered is still in the form.</p>
+      <div className="alert-box alert-warning" role="status">
+        <i className="fa fa-exclamation-triangle" aria-hidden="true"></i>
+        <div>
+          <h3>Check your addresses</h3>
+          <p>
+            Google couldn't fully match {items.length === 1 ? "this address" : "these addresses"}.
+            Choose what to use below, and we'll then check your distances. Everything you
+            entered is still in the form.
+          </p>
+        </div>
+      </div>
 
       {items.map((item) => (
-        <div key={ item.input }>
+        <div key={ item.input } className="review-card">
           <h4>{ item.labels.join(", ") }</h4>
-          <p>You entered: { item.input }</p>
+          <p><span className="field-note">You entered:</span> { item.input }</p>
 
           {item.reasons.length > 0 && (
             <ul>
@@ -31,14 +40,16 @@ export default function AddressReview({ items, onUseSuggested, onKeepEntered, on
 
           {item.verdict === "CONFIRM" && (
             <>
-              {item.standardizedAddress && <p>Suggested: { item.standardizedAddress }</p>}
-              <p>
+              {item.standardizedAddress && (
+                <p><span className="field-note">Suggested:</span> <strong>{ item.standardizedAddress }</strong></p>
+              )}
+              <p className="button-row">
                 {item.standardizedAddress && (
-                  <button type="button" onClick={ () => onUseSuggested(item) }>
-                    Use suggested address
+                  <button type="button" className="btn btn-outline-blue btn-sm" onClick={ () => onUseSuggested(item) }>
+                    <i className="fa fa-check" aria-hidden="true"></i> Use suggested address
                   </button>
-                )}{ " " }
-                <button type="button" onClick={ () => onKeepEntered(item) }>
+                )}
+                <button type="button" className="btn btn-outline-blue btn-sm" onClick={ () => onKeepEntered(item) }>
                   Keep what I entered
                 </button>
               </p>
@@ -56,8 +67,8 @@ export default function AddressReview({ items, onUseSuggested, onKeepEntered, on
       ))}
 
       <p>
-        <button type="button" onClick={ onBackToForm }>
-          Back to form
+        <button type="button" className="btn btn-outline-blue btn-md" onClick={ onBackToForm }>
+          <i className="fa fa-arrow-left" aria-hidden="true"></i> Back to form
         </button>
       </p>
     </>

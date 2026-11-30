@@ -49,7 +49,7 @@ describe("validateClaim", () => {
         expect.objectContaining({
           field: "homeAddress",
           message:
-            'Home address: Please choose this address from the suggestions, or tick "I can\'t find this address" and describe the location.',
+            'Home address: Select the address from the list. If it isn\'t listed, check "I can\'t find this address" and describe the location.',
         }),
       ]);
     });
@@ -75,7 +75,7 @@ describe("validateClaim", () => {
         expect.objectContaining({
           field: "route.1.manualNote",
           message:
-            "Stop 1: Please describe where this is so Accounting can check it.",
+            "Stop 1: Describe this location so Accounting can verify it.",
         }),
       ]);
       expect(

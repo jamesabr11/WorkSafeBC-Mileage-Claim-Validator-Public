@@ -37,7 +37,10 @@ export default function AppShell() {
     <>
       <header>
         <div className="header-inner">
-          <h1>WorkSafeBC Mileage Claim Validator</h1>
+          <div className="brand">
+            <img src="/wsbc.png" alt="" />
+            <h1>WorkSafeBC Mileage Claim Validator</h1>
+          </div>
           <nav className="page-tabs" aria-label="Pages">
             <a href="#" aria-current={page.name === "submit" ? "page" : undefined}>
               Submit a claim

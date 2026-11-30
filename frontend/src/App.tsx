@@ -33,6 +33,7 @@ import AddressReview, { type ReviewItem } from "./AddressReview";
 import DistanceResults from "./DistanceResults";
 import RouteMap from "./RouteMap";
 import { guardUnload } from "./unsavedWarning";
+import { cleanKm } from "./cleanKm";
 
 type ServerState =
   | { status: "idle" }
@@ -50,9 +51,12 @@ type ServerState =
       roundTrip: boolean;
     };
 
-function FieldIssues({ issues }: { issues: Issue[] }) {
+// Messages under a field. The id lets the field point at them (aria-describedby),
+// so the error is tied to its label and input, as the WorkSafeBC form rules require.
+function FieldIssues({ issues, id }: { issues: Issue[]; id?: string }) {
+  if (issues.length === 0) return null;
   return (
-    <>
+    <span id={id} className="field-messages">
       {issues.map((issue, i) => (
         <span
           key={i}
@@ -62,8 +66,49 @@ function FieldIssues({ issues }: { issues: Issue[] }) {
           {issue.message}
         </span>
       ))}
-    </>
+    </span>
   );
+}
+
+const msgId = (id: string) => `${id}-msg`;
+const helpId = (id: string) => `${id}-help`;
+
+// aria attributes that tie a field to its helper text and its messages
+function describe(id: string, issues: Issue[], hasHelp = false) {
+  const ids = [hasHelp ? helpId(id) : "", issues.length > 0 ? msgId(id) : ""]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    "aria-describedby": ids || undefined,
+    "aria-invalid": issues.some((issue) => issue.level === "error") || undefined,
+  };
+}
+
+// Required-field marker. The field itself also has `required`, which screen readers announce.
+function Req() {
+  return <span className="required" aria-hidden="true"> *</span>;
+}
+
+// Where each issue's field is on the page, for the links in the error summary
+function fieldElementId(field: IssueField): string {
+  const stop = /^route\.(\d+)\.(\w+)$/.exec(field);
+  if (stop) {
+    const [, index, key] = stop;
+    if (key === "type") return `type-${index}`;
+    if (key === "manualNote") return `location-${index}-note`;
+    return `location-${index}`;
+  }
+  const ids: Partial<Record<IssueField, string>> = {
+    name: "name",
+    homeAddress: "home-address",
+    homeAddressManualNote: "home-address-note",
+    assignedOffice: "assigned-office",
+    date: "date",
+    purpose: "purpose",
+    odometer: "odometer",
+    route: "add-stop",
+  };
+  return ids[field] ?? "claim-form";
 }
 
 function OfficeOptions({ exclude }: { exclude?: string }) {
@@ -108,14 +153,18 @@ function AddressSource({
       </label>
       {manualEntry && (
         <span className="manual-note">
-          <label htmlFor={`${id}-note`}>Describe where this is, so Accounting can check it:</label>
+          <label htmlFor={`${id}-note`}>
+            Describe where this is, so Accounting can check it<Req />
+          </label>
           <textarea
             id={`${id}-note`}
             rows={2}
-            placeholder="Example: Logging block 4, km 23 on the forest service road"
+            required
+            placeholder="e.g. Logging block 4, km 23 on the forest service road"
+            {...describe(`${id}-note`, noteIssues)}
             {...manualNote}
           />
-          <FieldIssues issues={noteIssues} />
+          <FieldIssues issues={noteIssues} id={msgId(`${id}-note`)} />
         </span>
       )}
     </>
@@ -182,6 +231,14 @@ export default function App() {
 
   const roundTrip = values.tripType === "round-trip";
 
+  // Error summary at the top of the form
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const errorCount = liveIssues.filter((issue) => issue.level === "error").length;
+  const summaryHasErrors = errorCount > 0;
+
+  // Distance driven is typed in, never stepped up or down (see the field below)
+  const odometerField = register("odometer");
+
   // A new stop goes below the last one, or just above the return stop of a round trip
   const addStop = () => (roundTrip ? insert(count - 1, emptyPoint) : append(emptyPoint));
 
@@ -240,6 +297,11 @@ export default function App() {
     setSubmitted(true);
     if (validateClaim(data).some((issue) => issue.level === "error")) {
       setServer({ status: "idle" });
+      // Take the user to the summary of what to fix (after it renders)
+      window.setTimeout(() => {
+        summaryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        summaryRef.current?.focus({ preventScroll: true });
+      }, 0);
       return;
     }
 
@@ -350,6 +412,12 @@ export default function App() {
     setFocus(server.items[0].fields[0]);
   };
 
+  // Move focus to the confirmation box when a claim is saved
+  const successRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (savedClaim) successRef.current?.focus();
+  }, [savedClaim]);
+
   const isStale =
     (server.status === "done" || server.status === "rejected" || server.status === "review") &&
     server.requestKey !== JSON.stringify(buildClaimRequest(values));
@@ -360,30 +428,87 @@ export default function App() {
     <>
       <main>
         <section>
-          <h2>Mileage Claim</h2>
+          <h2>Mileage claim</h2>
+          <p className="page-intro measure">
+            Enter your trip, then validate it before you submit.{" "}
+            <span className="required-note">
+              <span className="required" aria-hidden="true">*</span> Required field
+            </span>
+          </p>
 
-          <form onSubmit={handleSubmit(onSubmit)} noValidate>
+          <form id="claim-form" onSubmit={handleSubmit(onSubmit)} noValidate>
+            {/* Error summary: one alert at the top of the form after Validate, linking to
+                each field (guideline: alerts go near the top, with the alert icon, a short
+                plain-language statement, then what to do) */}
+            {submitted && liveIssues.length > 0 && (
+              <div
+                ref={summaryRef}
+                tabIndex={-1}
+                className={summaryHasErrors ? "alert-box alert-error" : "alert-box alert-warning"}
+                role={summaryHasErrors ? "alert" : "status"}
+                aria-labelledby="summary-heading"
+              >
+                <i
+                  className={summaryHasErrors ? "fa fa-exclamation-circle" : "fa fa-exclamation-triangle"}
+                  aria-hidden="true"
+                ></i>
+                <div>
+                  <h3 id="summary-heading">
+                    {summaryHasErrors
+                      ? `Your claim has ${errorCount} ${errorCount === 1 ? "problem" : "problems"} to fix`
+                      : `Your claim has ${liveIssues.length} ${liveIssues.length === 1 ? "item" : "items"} to review`}
+                  </h3>
+                  <p>
+                    {summaryHasErrors
+                      ? "Fix the items below, then select Validate mileage claim again."
+                      : "You can still validate and submit. Accounting will see these notes."}
+                  </p>
+                  <ul>
+                    {liveIssues.map((issue, i) => (
+                      <li key={i}>
+                        <a
+                          href={`#${fieldElementId(issue.field)}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            const target = document.getElementById(fieldElementId(issue.field));
+                            target?.scrollIntoView({ behavior: "smooth", block: "center" });
+                            target?.focus({ preventScroll: true });
+                          }}
+                        >
+                          {issue.level === "error" ? "" : "Review: "}
+                          {issue.where ? `${issue.where}: ` : ""}
+                          {issue.message}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
             <fieldset>
-              <legend>Employee Information</legend>
+              <legend>Employee information</legend>
 
               <p>
-                <label htmlFor="name">Employee Name:</label>
-                <br />
+                <label htmlFor="name">Employee name</label>
                 <input
                   type="text"
                   id="name"
-                  placeholder="Enter your name"
+                  autoComplete="name"
+                  placeholder="e.g. Jane Smith"
+                  {...describe("name", issuesFor("name"))}
                   {...register("name")}
                 />
-                <FieldIssues issues={issuesFor("name")} />
+                <FieldIssues issues={issuesFor("name")} id={msgId("name")} />
               </p>
 
               <div className="form-field">
-                <label htmlFor="home-address">Home Address:</label>
-                <br />
+                <label htmlFor="home-address">Home address</label>
                 <AddressAutocomplete
                   id="home-address"
-                  placeholder="Enter your home address"
+                  placeholder="e.g. 123 Main St, Vancouver"
+                  describedBy={describe("home-address", issuesFor("homeAddress"))["aria-describedby"]}
+                  invalid={describe("home-address", issuesFor("homeAddress"))["aria-invalid"]}
                   kind="address"
                   registration={register("homeAddress")}
                   suggest={!values.homeAddressManualEntry}
@@ -404,7 +529,7 @@ export default function App() {
                     setValue("homeAddressLng", null);
                   }}
                 />
-                <FieldIssues issues={issuesFor("homeAddress")} />
+                <FieldIssues issues={issuesFor("homeAddress")} id={msgId("home-address")} />
                 <AddressSource
                   id="home-address"
                   matched={Boolean(values.homeAddressPlaceId)}
@@ -416,10 +541,10 @@ export default function App() {
               </div>
 
               <p>
-                <label htmlFor="assigned-office">Assigned WorkSafeBC Office:</label>
-                <br />
+                <label htmlFor="assigned-office">Assigned WorkSafeBC office</label>
                 <select
                   id="assigned-office"
+                  {...describe("assigned-office", issuesFor("assignedOffice"))}
                   {...register("assignedOffice", {
                     // a dropdown choice is final, so show its messages right away
                     onChange: (event) =>
@@ -428,31 +553,41 @@ export default function App() {
                 >
                   <OfficeOptions />
                 </select>
-                <FieldIssues issues={issuesFor("assignedOffice")} />
+                <FieldIssues issues={issuesFor("assignedOffice")} id={msgId("assigned-office")} />
               </p>
             </fieldset>
 
             <fieldset>
-              <legend>Trip Information</legend>
+              <legend>Trip information</legend>
 
               <p>
-                <label htmlFor="date">Travel Date:</label>
-                <br />
-                <input type="date" id="date" required {...register("date")} />
-                <FieldIssues issues={issuesFor("date")} />
+                <label htmlFor="date">
+                  Travel date<Req />
+                </label>
+                <input
+                  type="date"
+                  id="date"
+                  required
+                  max={new Date().toLocaleDateString("en-CA")}
+                  {...describe("date", issuesFor("date"))}
+                  {...register("date")}
+                />
+                <FieldIssues issues={issuesFor("date")} id={msgId("date")} />
               </p>
 
               <p>
-                <label htmlFor="purpose">Business Purpose:</label>
-                <br />
+                <label htmlFor="purpose">
+                  Business purpose<Req />
+                </label>
                 <input
                   type="text"
                   id="purpose"
-                  placeholder="Example: Business meeting"
                   required
+                  placeholder="e.g. Site inspection"
+                  {...describe("purpose", issuesFor("purpose"))}
                   {...register("purpose")}
                 />
-                <FieldIssues issues={issuesFor("purpose")} />
+                <FieldIssues issues={issuesFor("purpose")} id={msgId("purpose")} />
               </p>
             </fieldset>
 
@@ -482,11 +617,28 @@ export default function App() {
                   <fieldset key={field.id}>
                     <legend>{label}{isFinal ? " (final destination)" : ""}</legend>
 
+                    {/* Remove sits at the top-right of its own stop, well away from "Add stop"
+                        below the list, so one can't be clicked by mistake for the other */}
+                    {count > (roundTrip ? 3 : 2) && index > 0 && (
+                      <div className="stop-actions">
+                        <button
+                          type="button"
+                          className="btn btn-outline-blue btn-sm"
+                          onClick={() => remove(index)}
+                        >
+                          <i className="fa fa-trash-o" aria-hidden="true"></i> Remove {label.toLowerCase()}
+                        </button>
+                      </div>
+                    )}
+
                     <p>
-                      <label htmlFor={`type-${index}`}>Location type:</label>
-                      <br />
+                      <label htmlFor={`type-${index}`}>
+                        Location type<Req />
+                      </label>
                       <select
                         id={`type-${index}`}
+                        required
+                        {...describe(`type-${index}`, issuesFor(`route.${index}.type`))}
                         {...register(`route.${index}.type`, {
                           // changing the type starts the location over
                           onChange: (event) => {
@@ -510,32 +662,35 @@ export default function App() {
                           </option>
                         ))}
                       </select>
-                      <FieldIssues issues={issuesFor(`route.${index}.type`)} />
+                      <FieldIssues issues={issuesFor(`route.${index}.type`)} id={msgId(`type-${index}`)} />
                     </p>
 
                     {point.type === "home" && (
-                      <p>
-                        Home address:{" "}
-                        {resolveLocation(point, values) || '(Please enter your home address in the "Employee Information" section above)'}
+                      <p className="resolved-location">
+                        <i className="fa fa-home" aria-hidden="true"></i> Home address:{" "}
+                        {resolveLocation(point, values) || 'Enter your home address under "Employee information" above.'}
                       </p>
                     )}
 
                     {point.type === "assigned-office" && (
-                      <p>
-                        Assigned office:{" "}
+                      <p className="resolved-location">
+                        <i className="fa fa-building-o" aria-hidden="true"></i> Assigned office:{" "}
                         {assignedOfficeInfo
                           ? `${assignedOfficeInfo.name}: ${assignedOfficeInfo.address}`
-                          : '(Please select your assigned office in the "Employee Information" section above)'
+                          : 'Select your assigned office under "Employee information" above.'
                         }
                       </p>
                     )}
 
                     {point.type === "non-assigned-office" && (
                       <p>
-                        <label htmlFor={`location-${index}`}>WorkSafeBC office:</label>
-                        <br />
+                        <label htmlFor={`location-${index}`}>
+                          WorkSafeBC office<Req />
+                        </label>
                         <select
                           id={`location-${index}`}
+                          required
+                          {...describe(`location-${index}`, issuesFor(`route.${index}.location`))}
                           {...register(`route.${index}.location`, {
                             onChange: (event) =>
                               setValue(`route.${index}.location`, event.target.value, {
@@ -545,23 +700,28 @@ export default function App() {
                         >
                           <OfficeOptions exclude={values.assignedOffice} />
                         </select>
-                        <FieldIssues issues={issuesFor(`route.${index}.location`)} />
+                        <FieldIssues issues={issuesFor(`route.${index}.location`)} id={msgId(`location-${index}`)} />
                       </p>
                     )}
 
                     {(point.type === "non-worksafebc" || point.type === "terminal") && (
                       <div className="form-field">
                         <label htmlFor={`location-${index}`}>
-                          {point.type === "terminal" ? "Terminal:" : "Address or location name:"}
+                          {point.type === "terminal" ? "Terminal" : "Address or location name"}
+                          <Req />
                         </label>
-                        <br />
                         <AddressAutocomplete
                           id={`location-${index}`}
+                          required
                           placeholder={
                             point.type === "terminal"
-                              ? "Example: Vancouver International Airport"
-                              : "Enter address or location name"
+                              ? "e.g. Vancouver International Airport"
+                              : "e.g. 456 Oak St, Burnaby"
                           }
+                          describedBy={
+                            describe(`location-${index}`, issuesFor(`route.${index}.location`))["aria-describedby"]
+                          }
+                          invalid={describe(`location-${index}`, issuesFor(`route.${index}.location`))["aria-invalid"]}
                           kind={point.type === "terminal" ? "terminal" : "address"}
                           registration={register(`route.${index}.location`)}
                           suggest={!point.manualEntry}
@@ -585,7 +745,7 @@ export default function App() {
                             setValue(`route.${index}.verifiedTerminal`, false);
                           }}
                         />
-                        <FieldIssues issues={issuesFor(`route.${index}.location`)} />
+                        <FieldIssues issues={issuesFor(`route.${index}.location`)} id={msgId(`location-${index}`)} />
                         <AddressSource
                           id={`location-${index}`}
                           matched={Boolean(point.placeId)}
@@ -597,106 +757,153 @@ export default function App() {
                       </div>
                     )}
 
-                    {count > (roundTrip ? 3 : 2) && index > 0 && (
-                      <button type="button" onClick={() => remove(index)}>
-                        Remove {label.toLowerCase()}
-                      </button>
-                    )}
                   </fieldset>
                 );
               })}
 
-              <p>
-                <button type="button" onClick={addStop} disabled={count > MAX_STOPS}>
-                  Add stop
-                </button>{" "}
-                <button type="button" onClick={toggleRoundTrip} aria-pressed={roundTrip} disabled={roundTripBlocked}>
-                  {roundTrip ? "Remove round trip" : "Round trip"}
+              <div className="route-actions">
+                <button
+                  type="button"
+                  id="add-stop"
+                  className="btn btn-outline-blue btn-md"
+                  onClick={addStop}
+                  disabled={count > MAX_STOPS}
+                >
+                  <i className="fa fa-plus" aria-hidden="true"></i> Add stop
                 </button>
+                {/* Round trip is an on/off setting, so it's a switch
+                    (guideline: use switches for on/off states) */}
+                <label className={roundTripBlocked ? "rt-switch is-disabled" : "rt-switch"}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={roundTrip}
+                    onChange={toggleRoundTrip}
+                    disabled={roundTripBlocked}
+                  />
+                  <span className="rt-switch-track" aria-hidden="true"></span>
+                  <span className="rt-switch-text">Round trip</span>
+                </label>
                 {/* registers tripType so the form submits it */}
                 <input type="hidden" {...register("tripType")} />
                 {count > MAX_STOPS && <span className="field-warning"> You've reached the maximum of {MAX_STOPS} stops.</span>}
                 {routeAlreadyReturns && (
-                  <>
-                    <br />
-                    <span className="field-note">Your route already ends at its origin, so no return stop is needed.</span>
-                  </>
+                  <span className="field-note">Your route already ends at its origin, so no return stop is needed.</span>
                 )}
                 {roundTrip && (
-                  <>
-                    <br />
-                    <span className="field-note">
-                      Round trip: {routePointNames(values).join(" → ")}
-                    </span>
-                  </>
+                  <span className="field-note">
+                    Round trip: {routePointNames(values).join(" → ")}
+                  </span>
                 )}
                 <FieldIssues
                   issues={submitted ? liveIssues.filter((issue) => issue.field === "route") : []}
                 />
-              </p>
+              </div>
 
               <p>
                 <label htmlFor="odometer">
                   {values.tripType === "round-trip"
-                    ? "Distance Driven (km), total for the round trip:"
-                    : "Distance Driven (km):"}
+                    ? "Distance driven, total for the round trip"
+                    : "Distance driven"}
+                  <Req />
                 </label>
-                <br />
-                <input
-                  type="number"
-                  id="odometer"
-                  min="0"
-                  step="0.1"
-                  placeholder="Enter the distance shown on your odometer for this trip"
-                  required
-                  // Scrolling over a focused number input would change its value; blur it so
-                  // the page scrolls instead. Typing and arrow keys work as usual.
-                  onWheel={(event) => event.currentTarget.blur()}
-                  {...register("odometer")}
-                />
-                <FieldIssues issues={issuesFor("odometer")} />
+                {/* A text field, not type="number": a number field changes its value when the
+                    mouse wheel or arrow keys are used over it, which could change the km by
+                    accident. inputMode still brings up the number keypad on phones. Follows the
+                    WorkSafeBC decimal-field pattern (text input + unit label). */}
+                <span className="input-with-unit">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    id="odometer"
+                    required
+                    placeholder="e.g. 42.5"
+                    {...describe("odometer", issuesFor("odometer"))}
+                    {...odometerField}
+                    onChange={(event) => {
+                      event.target.value = cleanKm(event.target.value);
+                      odometerField.onChange(event);
+                    }}
+                  />
+                  <span className="input-unit" aria-hidden="true">km</span>
+                </span>
+                <FieldIssues issues={issuesFor("odometer")} id={msgId("odometer")} />
               </p>
             </fieldset>
 
             <section>
-              <h2>Validate Claim</h2>
-              <p>
-                Your claim will be checked for missing information and policy
-                requirements.
+              <h2>Validate your claim</h2>
+              <p className="measure">
+                We'll check your claim for missing information and the travel policy rules,
+                and compare your distance with Google Maps. Nothing is sent to Accounting yet.
               </p>
-              <button type="submit" disabled={server.status === "loading"}>
-                {server.status === "loading" ? "Checking..." : "Validate Mileage Claim"}
+              {/* One solid (primary) button at a time, per the WorkSafeBC button rules:
+                  Validate is primary until the claim checks out, then Submit Claim takes over */}
+              <button
+                type="submit"
+                className={
+                  server.status === "done" && !isStale
+                    ? "btn btn-outline-blue btn-md"
+                    : "btn btn-blue btn-md"
+                }
+                disabled={server.status === "loading"}
+              >
+                <i className="fa fa-check" aria-hidden="true"></i>{" "}
+                {server.status === "loading" ? "Checking..." : "Validate mileage claim"}
               </button>
             </section>
           </form>
         </section>
 
         <section>
-          <h2>Validation Results</h2>
+          <h2>Validation results</h2>
           <div aria-live="polite">
-            {submitted &&
-              (liveIssues.length === 0 ? (
-                <p>No issues found in the form.</p>
-              ) : (
-                <ul>
-                  {liveIssues.map((issue, i) => (
-                    <li key={i}>
-                      {issue.level === "error" ? "Error: " : "Review: "}
-                      {issue.where ? `${issue.where}: ` : ""}
-                      {issue.message}
-                    </li>
-                  ))}
-                </ul>
-              ))}
+            {!submitted && server.status === "idle" && (
+              <p className="field-note">Your results will show here after you validate your claim.</p>
+            )}
 
-            {server.status === "loading" && <p>Checking your claim with Google Maps...</p>}
+            {/* The full list of form issues is in the summary at the top of the form */}
+            {submitted && summaryHasErrors && (
+              <p>
+                Your claim has problems to fix first.{" "}
+                <a
+                  href="#claim-form"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    summaryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    summaryRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  See the list at the top of the form
+                </a>
+                .
+              </p>
+            )}
 
-            {server.status === "error" && <p className="field-error">{server.message}</p>}
+            {server.status === "loading" && (
+              <p>Checking your claim with Google Maps…</p>
+            )}
+
+            {server.status === "error" && (
+              <div className="alert-box alert-error" role="alert">
+                <i className="fa fa-exclamation-circle" aria-hidden="true"></i>
+                <div>
+                  <h3>We couldn't check your claim</h3>
+                  <p>{server.message}</p>
+                  <p>Please try again. If it keeps happening, the server may be offline.</p>
+                </div>
+              </div>
+            )}
 
             {isStale && (
-              <p className="field-warning">
-                The claim has changed since it was checked. Click Validate Mileage Claim again to update the results.
-              </p>
+              <div className="alert-box alert-warning" role="status">
+                <i className="fa fa-exclamation-triangle" aria-hidden="true"></i>
+                <div>
+                  <h3>Your claim has changed</h3>
+                  <p>Select Validate mileage claim again to update these results.</p>
+                </div>
+              </div>
             )}
 
             {server.status === "review" && !isStale && (
@@ -709,11 +916,18 @@ export default function App() {
             )}
 
             {server.status === "rejected" && (
-              <ul>
-                {server.check.errors.map((issue, i) => (
-                  <li key={i}>Error: {issue.message}</li>
-                ))}
-              </ul>
+              <div className="alert-box alert-error" role="alert">
+                <i className="fa fa-exclamation-circle" aria-hidden="true"></i>
+                <div>
+                  <h3>Your claim couldn't be checked</h3>
+                  <p>Fix these, then select Validate mileage claim again.</p>
+                  <ul>
+                    {server.check.errors.map((issue, i) => (
+                      <li key={i}>{issue.message}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
             )}
 
             {server.status === "done" && addressesMocked && (
@@ -733,28 +947,35 @@ export default function App() {
             {/* Submit validated claim to PostgreSQL */}
             {server.status === "done" && !isStale && (
               <section className="claim-submission">
-                <h2>Submit Mileage Claim</h2>
+                <h2>Submit your claim</h2>
 
-                <p>
-                  Please review your mileage calculations and validation
-                  results before submitting your claim.
+                <p className="measure">
+                  Check the distances and results above. When you submit, your claim goes to
+                  Accounting for review.
                 </p>
 
                 {savedClaim?.requestKey !== server.requestKey ? (
                   <button
                     type="button"
+                    className="btn btn-blue btn-md"
                     onClick={handleSaveClaim}
                     disabled={savingClaim}
                   >
-                    {savingClaim ? "Submitting..." : "Submit Claim"}
+                    <i className="fa fa-paper-plane" aria-hidden="true"></i>{" "}
+                    {savingClaim ? "Submitting..." : "Submit claim"}
                   </button>
                 ) : (
-                  <div className="submission-success">
-                    <h3>Claim Submitted Successfully!</h3>
+                  // Confirmation box (guideline: clear success heading and a reference number)
+                  <div
+                    className="submission-success"
+                    role="status"
+                    tabIndex={-1}
+                    ref={successRef}
+                  >
+                    <h3>Claim submitted</h3>
 
-                    <p>
-                      <strong>Claim ID:</strong>{" "}
-                      {savedClaim.claim.claim_id}
+                    <p className="reference-number">
+                      Reference number: <strong>{savedClaim.claim.claim_id}</strong>
                     </p>
 
                     {/* Status and reimbursement amount are for Accounting only
@@ -766,9 +987,14 @@ export default function App() {
                 )}
 
                 {saveError && (
-                  <p className="field-error" role="alert">
-                    {saveError}
-                  </p>
+                  <div className="alert-box alert-error" role="alert">
+                    <i className="fa fa-exclamation-circle" aria-hidden="true"></i>
+                    <div>
+                      <h3>Your claim wasn't submitted</h3>
+                      <p>{saveError}</p>
+                      <p>Please try again.</p>
+                    </div>
+                  </div>
                 )}
               </section>
             )}
