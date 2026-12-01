@@ -1,0 +1,1128 @@
+/* ==================================================================
+   WorkSafeBC Mileage Claim Validator
+   Follows the WorkSafeBC UX/UI guidelines (ux-static.online.dv.worksafebc.com):
+   - Colours come only from the WorkSafeBC palette below (warm greys first).
+   - Fonts come from wsbc.css as-is (Halis for H1/H2, Verdana fallback).
+   - Heading sizes: H1 1.7rem, H2 1.3rem, H3 1.1rem, body 1rem.
+   - Fixed layout, max-width 1140px.
+   - Buttons use the WorkSafeBC btn-* classes; one solid (primary) button at a time.
+   ================================================================== */
+
+:root {
+    /* Primary */
+    --wsbc-white: #ffffff;
+    --wsbc-black: #000000;
+    --wsbc-warm-grey: #776e64;
+    --wsbc-orange: #ed8b00;
+    --wsbc-body: #453f39;
+
+    /* Secondary */
+    --wsbc-mountain-blue: #6399ae;
+    --wsbc-huckleberry: #a4343a;
+    --wsbc-sunset: #dc4405;
+    --wsbc-sunrise: #f1be48;
+    --wsbc-moss: #888d30;
+
+    /* Warm greys (preferred over grayscale) */
+    --wsbc-ash: #f1f0ef;
+    --wsbc-silver: #e4e2e0;
+    --wsbc-steel: #c9c5c1;
+    --wsbc-smoke: #ada8a2;
+    --wsbc-iron: #47423c;
+
+    /* Special use */
+    --wsbc-pale-moss: #e7e8d6;
+    --wsbc-pale-blue: #e0ebef;
+    --wsbc-pale-sunrise: #f9e0a0;
+}
+
+/* ---------- Page ---------- */
+
+body {
+    margin: 0;
+    background-color: var(--wsbc-ash);
+    color: var(--wsbc-body);
+    line-height: 1.6;
+}
+
+main {
+    max-width: 1140px;
+    margin: 32px auto 48px;
+    padding: 0 24px;
+}
+
+main > section {
+    background-color: var(--wsbc-white);
+    margin-bottom: 24px;
+    padding: 32px;
+    border: 1px solid var(--wsbc-silver);
+    border-top: 4px solid var(--wsbc-orange);
+    border-radius: 6px;
+}
+
+h2 {
+    margin: 0 0 20px;
+    color: var(--wsbc-body);
+    font-size: 1.3rem;
+}
+
+h3 {
+    margin: 24px 0 10px;
+    color: var(--wsbc-body);
+    font-size: 1.1rem;
+}
+
+h4 {
+    margin: 16px 0 6px;
+    color: var(--wsbc-body);
+    font-size: 1rem;
+}
+
+/* ---------- Header ---------- */
+
+header {
+    background-color: var(--wsbc-white);
+    border-bottom: 4px solid var(--wsbc-orange);
+    padding: 16px 24px;
+}
+
+.header-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    max-width: 1140px;
+    margin: 0 auto;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.brand img {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    margin: 0; /* wsbc.css adds margin-top: 8px to header images */
+}
+
+header h1 {
+    margin: 0;
+    padding: 0; /* wsbc.css adds padding-bottom: 15px to h1 */
+    color: var(--wsbc-body);
+    font-size: 1.7rem;
+    line-height: 1.2;
+}
+
+.page-tabs {
+    display: flex;
+    gap: 4px;
+}
+
+/* Current page is a filled button, the other page a link, so it's clear where you are */
+.page-tabs a {
+    padding: 10px 18px;
+    border-radius: 8px;
+    color: var(--wsbc-mountain-blue);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.page-tabs a:hover {
+    background-color: var(--wsbc-pale-blue);
+}
+
+.page-tabs a[aria-current="page"] {
+    background-color: var(--wsbc-mountain-blue); /* same blue as the solid buttons */
+    color: var(--wsbc-white);
+}
+
+.page-tabs a:focus-visible {
+    outline: 3px solid var(--wsbc-mountain-blue);
+    outline-offset: 2px;
+}
+
+/* ---------- Form layout ---------- */
+
+fieldset {
+    min-width: 0;
+    margin: 0 0 24px;
+    padding: 20px 24px 24px;
+    border: 1px solid var(--wsbc-silver);
+    border-radius: 6px;
+}
+
+legend {
+    float: none;
+    width: auto;
+    margin: 0;
+    padding: 0 8px;
+    color: var(--wsbc-body);
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+/* Each stop in the route: a light card with a blue edge and a plain title row */
+fieldset fieldset {
+    margin-bottom: 14px;
+    padding: 16px 20px 18px;
+    background-color: #faf9f9;
+    border: 1px solid var(--wsbc-silver);
+    border-left: 4px solid var(--wsbc-mountain-blue);
+}
+
+fieldset fieldset legend {
+    float: left;
+    width: 100%;
+    margin: 0 0 12px;
+    padding: 0 150px 0 0; /* room for the Remove button on the right */
+    box-sizing: border-box;
+    font-size: 1rem;
+}
+
+fieldset fieldset legend + * {
+    clear: left;
+}
+
+form p {
+    margin: 0 0 18px;
+}
+
+form p:last-child {
+    margin-bottom: 0;
+}
+
+/* A field whose contents can't go in a <p>, like the address suggestions list */
+form .form-field {
+    margin: 0 0 18px;
+}
+
+form .form-field:last-child {
+    margin-bottom: 0;
+}
+
+/* Labels sit directly above their field, so the <br> between them isn't needed */
+form label + br {
+    display: none;
+}
+
+label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--wsbc-body);
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+input,
+select,
+textarea {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    border: 1px solid var(--wsbc-steel);
+    border-radius: 4px;
+    background-color: var(--wsbc-white);
+    color: var(--wsbc-body);
+    font: inherit;
+    font-size: 1rem;
+    text-align: left;
+    box-sizing: border-box;
+}
+
+/* Narrower fields where a full-width box would look odd */
+input[type="date"] {
+    max-width: 260px;
+}
+
+/* wsbc.css centres placeholder text; keep examples where the typing starts */
+input::placeholder,
+textarea::placeholder {
+    color: var(--wsbc-warm-grey);
+    opacity: 1;
+    text-align: left;
+    letter-spacing: normal;
+    font-size: inherit; /* wsbc.css shrinks placeholders to 14.5px */
+}
+
+input:placeholder-shown,
+textarea:placeholder-shown {
+    text-align: left;
+}
+
+/* The km field is right-aligned like a number, so its example is too */
+.input-with-unit input::placeholder {
+    text-align: right;
+}
+
+.input-with-unit input:placeholder-shown {
+    text-align: right;
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+    border-color: var(--wsbc-smoke);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    outline: 3px solid var(--wsbc-pale-blue);
+    border-color: var(--wsbc-mountain-blue);
+}
+
+form > section {
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid var(--wsbc-silver);
+}
+
+form > section h2 {
+    margin-bottom: 6px;
+}
+
+form > section p {
+    margin-bottom: 16px;
+}
+
+/* Buttons: colours and shape come from wsbc.css (btn-blue, btn-outline-blue).
+   btn-outline-grey isn't used: wsbc.css draws it as a disabled button.
+   Small buttons get the same rounded shape as btn-md so they all match. */
+.btn-sm {
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 0.875rem;
+    line-height: 1.3;
+}
+
+.back-button {
+    margin-bottom: 20px;
+}
+
+.btn:focus-visible {
+    outline: 3px solid var(--wsbc-mountain-blue);
+    outline-offset: 2px;
+}
+
+.btn .fa {
+    margin-right: 4px;
+}
+
+/* ---------- Messages under fields ---------- */
+/* Icons carry the meaning as well as colour, so red isn't overused
+   (guideline: don't rely on red to emphasise errors). */
+
+.field-error,
+.field-warning,
+.field-ok {
+    display: block;
+    margin-top: 6px;
+    color: var(--wsbc-body);
+    font-size: 0.9rem;
+}
+
+.field-error::before,
+.field-warning::before,
+.field-ok::before {
+    display: inline-block;
+    width: 1.2em;
+    font-family: FontAwesome;
+}
+
+.field-error {
+    color: var(--wsbc-huckleberry);
+}
+
+.field-error::before {
+    content: "\f06a"; /* fa-exclamation-circle */
+    color: var(--wsbc-huckleberry);
+}
+
+.field-warning::before {
+    content: "\f071"; /* fa-exclamation-triangle */
+    color: var(--wsbc-sunset);
+}
+
+.field-ok::before {
+    content: "\f00c"; /* fa-check */
+    color: var(--wsbc-moss);
+}
+
+.field-note {
+    color: var(--wsbc-warm-grey);
+    font-size: 0.9rem;
+}
+
+.field-help {
+    display: block;
+    margin-top: 4px;
+    color: var(--wsbc-warm-grey);
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
+/* ---------- Address autocomplete ---------- */
+
+.autocomplete {
+    position: relative;
+}
+
+.autocomplete-panel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    margin-top: 2px;
+    background: var(--wsbc-white);
+    border: 1px solid var(--wsbc-steel);
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(71, 66, 60, 0.15);
+}
+
+.autocomplete-panel ul {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0;
+}
+
+.autocomplete-panel li {
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.autocomplete-panel li span {
+    color: var(--wsbc-warm-grey);
+}
+
+.autocomplete-panel li:hover,
+.autocomplete-panel li.active {
+    background: var(--wsbc-pale-blue);
+}
+
+.autocomplete-panel li.imprecise {
+    color: var(--wsbc-warm-grey);
+}
+
+.autocomplete-panel li em {
+    color: var(--wsbc-warm-grey);
+    font-size: 0.9em;
+}
+
+.autocomplete-hint {
+    margin: 0;
+    padding: 6px 12px;
+    border-top: 1px solid var(--wsbc-silver);
+    color: var(--wsbc-body);
+    font-size: 0.9em;
+}
+
+.autocomplete-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 12px 6px;
+    border-top: 1px solid var(--wsbc-silver);
+}
+
+.autocomplete-cant-find {
+    padding: 4px 0;
+    border: none;
+    background: none;
+    color: var(--wsbc-body);
+    font: inherit;
+    font-size: 0.9em;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.autocomplete-attribution {
+    color: var(--wsbc-warm-grey);
+    font-size: 0.8em;
+}
+
+/* "I can't find this address" checkbox and its note */
+.manual-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0 0;
+    color: var(--wsbc-warm-grey);
+    font-size: 0.9rem;
+    font-weight: 400;
+}
+
+.manual-entry input[type="checkbox"] {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--wsbc-mountain-blue);
+}
+
+.manual-note {
+    display: block;
+    margin-top: 10px;
+}
+
+.manual-note textarea {
+    resize: vertical;
+}
+
+/* ---------- Route ---------- */
+
+/* Each stop's Remove button sits at the top-right of that stop,
+   away from Add stop / Round trip below the list */
+fieldset fieldset {
+    position: relative;
+}
+
+.stop-actions {
+    position: absolute;
+    top: 11px;
+    right: 16px;
+}
+
+.route-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+    margin: 6px 0 28px;
+}
+
+.route-actions .field-note,
+.route-actions .field-warning,
+.route-actions .field-error {
+    flex-basis: 100%;
+    margin-top: 0;
+}
+
+/* Distance driven: text field with a "km" unit label (WorkSafeBC decimal-field pattern) */
+.input-with-unit {
+    display: flex;
+    max-width: 260px;
+}
+
+.input-with-unit input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    text-align: right;
+}
+
+.input-unit {
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    border: 1px solid var(--wsbc-steel);
+    border-left: 0;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--wsbc-ash);
+    color: var(--wsbc-body);
+    font-weight: 700;
+}
+
+/* ---------- Results ---------- */
+
+.results-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 16px;
+}
+
+.results-table th,
+.results-table td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--wsbc-silver);
+    text-align: left;
+    vertical-align: top;
+}
+
+.results-table th {
+    background-color: var(--wsbc-ash);
+    font-weight: 700;
+}
+
+.results-table tbody tr:nth-child(even) {
+    background-color: #faf9f9;
+}
+
+.route-map {
+    height: 400px;
+    border: 1px solid var(--wsbc-silver);
+    border-radius: 4px;
+}
+
+.claim-submission {
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid var(--wsbc-silver);
+}
+
+.submission-success {
+    padding: 16px 20px;
+    border-left: 6px solid var(--wsbc-moss);
+    border-radius: 0 6px 6px 0;
+    background-color: var(--wsbc-pale-moss);
+}
+
+.submission-success h3 {
+    margin-top: 0;
+}
+
+.submission-success h3::before {
+    content: "\f058"; /* fa-check-circle */
+    margin-right: 8px;
+    color: var(--wsbc-moss);
+    font-family: FontAwesome;
+}
+
+.submission-success p {
+    margin: 4px 0 0;
+}
+
+/* ---------- Review claims: list ---------- */
+
+.review-summary {
+    margin-top: 0;
+    color: var(--wsbc-warm-grey);
+}
+
+.review-filters {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    align-items: end;
+    gap: 18px 24px;
+    margin-bottom: 24px;
+    padding: 20px 24px;
+    border: 1px solid var(--wsbc-silver);
+    border-radius: 6px;
+    background-color: #faf9f9;
+}
+
+.review-filters input[type="date"] {
+    max-width: none;
+}
+
+/* Every box in the filter panel is exactly the same height */
+.review-filters input:not([type="checkbox"]),
+.review-filters select {
+    height: 44px;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.filter-clear .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+/* Checkbox and button sit in a box the same height as the inputs, so the row lines up */
+.filter-inline {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+}
+
+.review-filters .filter-check {
+    margin: 0;
+    color: var(--wsbc-body);
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.filter-clear {
+    justify-content: flex-end;
+}
+
+@media (max-width: 760px) {
+    .review-filters {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .filter-search {
+        grid-column: 1 / -1;
+    }
+
+    .filter-clear {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 480px) {
+    .review-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .filter-clear {
+        justify-content: stretch;
+    }
+
+    .filter-clear .btn {
+        width: 100%;
+    }
+}
+
+.table-scroll {
+    overflow-x: auto;
+}
+
+.claims-table tbody tr {
+    cursor: pointer;
+}
+
+.claims-table tbody tr:hover {
+    background-color: var(--wsbc-pale-blue);
+}
+
+.claims-table td,
+.claims-table th {
+    white-space: nowrap;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    color: var(--wsbc-iron);
+    font-size: 0.85em;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.status-badge.flagged {
+    background-color: var(--wsbc-pale-sunrise);
+}
+
+.status-badge.approved {
+    background-color: var(--wsbc-pale-moss);
+}
+
+/* ---------- Review claims: one claim ---------- */
+
+.link-button {
+    margin: 0 0 16px;
+    padding: 4px 0;
+    border: none;
+    background: none;
+    color: var(--wsbc-body);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.link-button:hover {
+    text-decoration: underline;
+}
+
+.claim-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.claim-heading h3 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.flag-panel {
+    margin-bottom: 24px;
+    padding: 16px 20px;
+    border-left: 6px solid var(--wsbc-sunrise);
+    border-radius: 0 6px 6px 0;
+    background-color: var(--wsbc-ash);
+}
+
+.flag-panel h4 {
+    margin: 0 0 8px;
+}
+
+.flag-panel h4::before {
+    content: "\f071"; /* fa-exclamation-triangle */
+    margin-right: 8px;
+    color: var(--wsbc-sunset);
+    font-family: FontAwesome;
+}
+
+.flag-list {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.flag-list li + li {
+    margin-top: 6px;
+}
+
+.claim-fields {
+    display: grid;
+    grid-template-columns: minmax(140px, 220px) 1fr;
+    gap: 8px 16px;
+    margin: 0;
+}
+
+.claim-fields dt {
+    color: var(--wsbc-warm-grey);
+    font-weight: 700;
+}
+
+.claim-fields dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.claim-stops {
+    margin: 0;
+    padding-left: 24px;
+}
+
+.claim-stops li + li {
+    margin-top: 14px;
+}
+
+.stop-type {
+    color: var(--wsbc-warm-grey);
+    font-size: 0.9em;
+}
+
+.stop-leg {
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--wsbc-steel);
+    font-size: 0.95em;
+}
+
+.review-map {
+    margin: 0 0 24px;
+}
+
+.review-map h3 {
+    margin: 0 0 8px;
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 600px) {
+    header {
+        padding: 14px 16px;
+    }
+
+    header h1 {
+        font-size: 1.3rem;
+    }
+
+    .brand img {
+        width: 36px;
+        height: 36px;
+    }
+
+    main {
+        margin: 20px auto;
+        padding: 0 12px;
+    }
+
+    main > section {
+        padding: 20px 16px;
+    }
+
+    fieldset {
+        padding: 16px 12px;
+    }
+
+    .route-map {
+        height: 300px;
+    }
+
+    .route-actions .btn,
+    form > section .btn {
+        width: 100%;
+    }
+
+    .claim-fields {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+
+    .claim-fields dd {
+        margin-bottom: 10px;
+    }
+}
+
+/* ==================================================================
+   Guideline additions
+   ================================================================== */
+
+/* Readable line length (wsbc.css has .measure too; this is the fallback) */
+.measure {
+    max-width: 65ch;
+}
+
+.page-intro {
+    margin: -10px 0 24px;
+    color: var(--wsbc-warm-grey);
+}
+
+/* Required fields: "*" after the label, explained once at the top */
+.required {
+    color: var(--wsbc-huckleberry);
+    font-weight: 700;
+}
+
+.required-note {
+    white-space: nowrap;
+    font-size: 0.9rem;
+}
+
+.field-messages {
+    display: block;
+}
+
+/* Fields with an error get a heavier border as well as the message */
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+    border-color: var(--wsbc-huckleberry);
+    border-width: 2px;
+}
+
+/* ---------- Alerts (error summary, server problems, changed claim) ---------- */
+/* Every alert has its icon, a short heading, then what to do */
+
+.alert-box {
+    display: flex;
+    gap: 14px;
+    margin: 0 0 24px;
+    padding: 16px 20px;
+    border: 1px solid var(--wsbc-silver);
+    border-left-width: 6px;
+    border-radius: 6px;
+    background-color: var(--wsbc-white);
+}
+
+.alert-box > .fa {
+    flex-shrink: 0;
+    margin-top: 2px;
+    font-size: 1.4rem;
+}
+
+.alert-box h3 {
+    margin: 0 0 4px;
+    font-size: 1.1rem;
+}
+
+.alert-box p {
+    margin: 0 0 6px;
+}
+
+.alert-box ul {
+    margin: 6px 0 0;
+    padding-left: 20px;
+}
+
+.alert-box li + li {
+    margin-top: 4px;
+}
+
+.alert-box a {
+    color: var(--wsbc-body);
+    text-decoration: underline;
+}
+
+.alert-box a:hover {
+    text-decoration-thickness: 2px;
+}
+
+.alert-box:focus {
+    outline: 3px solid var(--wsbc-mountain-blue);
+    outline-offset: 2px;
+}
+
+.alert-error {
+    border-left-color: var(--wsbc-huckleberry);
+}
+
+.alert-error > .fa {
+    color: var(--wsbc-huckleberry);
+}
+
+.alert-warning {
+    border-left-color: var(--wsbc-sunrise);
+    background-color: #fffcf3;
+}
+
+.alert-warning > .fa {
+    color: var(--wsbc-sunset);
+}
+
+/* ---------- Round trip switch (guideline: switches for on/off) ---------- */
+/* "rt-" prefix so wsbc.css's own .switch styles don't squash it */
+
+.rt-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    width: auto;
+    flex-shrink: 0;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.rt-switch-text {
+    white-space: nowrap;
+}
+
+.rt-switch input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+}
+
+.rt-switch-track {
+    position: relative;
+    flex-shrink: 0;
+    width: 44px;
+    height: 24px;
+    border-radius: 999px;
+    background-color: var(--wsbc-smoke);
+    transition: background-color 0.15s ease;
+}
+
+.rt-switch-track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: var(--wsbc-white);
+    box-shadow: 0 1px 2px rgba(71, 66, 60, 0.3);
+    transition: transform 0.15s ease;
+}
+
+.rt-switch input:checked + .rt-switch-track {
+    background-color: var(--wsbc-mountain-blue);
+}
+
+.rt-switch input:checked + .rt-switch-track::after {
+    transform: translateX(20px);
+}
+
+.rt-switch input:focus-visible + .rt-switch-track {
+    outline: 3px solid var(--wsbc-pale-blue);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 1px var(--wsbc-mountain-blue);
+}
+
+.rt-switch.is-disabled {
+    color: var(--wsbc-smoke);
+    cursor: not-allowed;
+}
+
+.rt-switch.is-disabled .rt-switch-track {
+    background-color: var(--wsbc-silver);
+}
+
+/* ---------- Route details ---------- */
+
+.resolved-location {
+    padding: 10px 12px;
+    border: 1px solid var(--wsbc-silver);
+    border-radius: 4px;
+    background-color: var(--wsbc-white);
+}
+
+.resolved-location .fa {
+    margin-right: 4px;
+    color: var(--wsbc-warm-grey);
+}
+
+/* ---------- Address review ---------- */
+
+.review-card {
+    margin: 0 0 16px;
+    padding: 16px 20px;
+    border: 1px solid var(--wsbc-silver);
+    border-radius: 6px;
+}
+
+.review-card h4 {
+    margin-top: 0;
+}
+
+.review-card p {
+    margin: 0 0 8px;
+}
+
+.button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+/* ---------- Confirmation ---------- */
+
+.submission-success:focus {
+    outline: 3px solid var(--wsbc-mountain-blue);
+    outline-offset: 2px;
+}
+
+.reference-number strong {
+    font-size: 1.2rem;
+}
+
+@media (max-width: 600px) {
+    .stop-actions {
+        right: 10px;
+    }
+
+    .alert-box {
+        padding: 14px 14px;
+    }
+
+    .rt-switch {
+        width: 100%;
+    }
+}
+
+/* Dropdowns: our own chevron with room around it, instead of the browser's
+   arrow squeezed against the edge */
+select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    padding-right: 44px;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23453f39' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m3 6 5 5 5-5'/%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 16px center;
+    background-size: 14px 14px;
+    cursor: pointer;
+}
+
+select:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}

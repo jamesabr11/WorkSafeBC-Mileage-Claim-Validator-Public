@@ -1,0 +1,11 @@
+# Kept out of the container image. Secrets come from Cloud Run, never from files.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.vscode
+.idea
+**/*.log
+**/coverage
