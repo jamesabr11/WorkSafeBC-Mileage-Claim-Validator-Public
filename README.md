@@ -22,7 +22,19 @@ A standalone proof-of-concept web application that checks WorkSafeBC mileage cla
 16. [Testing](#testing)
 17. [Known Limitations and Recommendations](#known-limitations-and-recommendations)
 
+## Project Team BCIT CIT Students
+
+- [James Abramski](https://www.linkedin.com/in/jamesabramski/)
+- [Samantha Lum](https://www.linkedin.com/in/samantha-lum-39a408211/)
+- [Austin Schmidt](https://www.linkedin.com/in/austin-schmidt-a89b2b209/)
+- [Ishmeet Johal](https://www.linkedin.com/in/ishmeet-johal/)
+- [Luis Labao](https://www.linkedin.com/in/luis-labao/)
+- [Gai Deng](https://www.linkedin.com/in/gaideng/)
+- [Nathan Sui](https://www.linkedin.com/in/nathan-siu-67692b266/)
+
 **Quick start:** after the [prerequisites](#prerequisites-and-installation) are installed, clone the repository, copy the two `.env.example` files (see [Environment Configuration](#environment-configuration)), start PostgreSQL ([Database Setup](#database-setup)), then run `npm run dev` in `backend/` and in `frontend/`. Open `http://localhost:5173`.
+
+
 
 ## Project Overview
 
